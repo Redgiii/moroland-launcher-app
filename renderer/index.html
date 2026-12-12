@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; font-src 'self'; img-src 'self' data:">
+<title>Launcher</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- Barre de titre (les boutons Windows sont dessinés par le système, à droite) -->
+<div id="titlebar">
+  <img src="logo.png" alt="" class="tb-logo"><span class="tb-name" id="tbname">Moroland</span>
+  <span class="tb-sep"></span>
+  <span class="tb-meta">Launcher <b id="tbver">—</b></span>
+  <span class="tb-sep"></span>
+  <span class="tb-meta">Pack <b id="tbpack">—</b></span>
+  <span class="tb-sep"></span>
+  <span class="tb-meta"><i class="dot" id="srvdot"></i><span id="tbplayers">Serveur…</span></span>
+</div>
+
+<!-- ============ CONNEXION ============ -->
+<div id="login" class="screen hidden">
+  <div class="login-left">
+    <div class="login-box">
+      <img src="logo.png" alt="" class="login-logo">
+      <h1 id="loginname">Moroland</h1>
+      <p class="muted">Le launcher officiel du serveur</p>
+      <button id="btn-login" class="btn-ms">
+        <span>Se connecter avec</span>
+        <svg viewBox="0 0 21 21" width="18" height="18" aria-hidden="true"><rect x="1" y="1" width="9" height="9" fill="#f25022"/><rect x="11" y="1" width="9" height="9" fill="#7fba00"/><rect x="1" y="11" width="9" height="9" fill="#00a4ef"/><rect x="11" y="11" width="9" height="9" fill="#ffb900"/></svg>
+        <span>Microsoft</span>
+      </button>
+      <button id="btn-site" class="btn-ghost">Visiter le site moroland.fr</button>
+      <p id="loginerr" class="err hidden"></p>
+    </div>
+  </div>
+  <div class="login-right"><div class="hero-fade"></div></div>
+</div>
+
+<!-- ============ APPLICATION ============ -->
+<div id="app" class="screen hidden">
+  <nav id="sidebar">
+    <img src="logo.png" alt="" class="nav-logo">
+    <div class="nav-sep"></div>
+    <button class="nav active" data-page="home" title="Accueil">
+      <svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+    </button>
+    <button class="nav" data-page="mods" title="Mods">
+      <svg viewBox="0 0 24 24"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/></svg>
+    </button>
+    <button class="nav" data-page="skins" title="Skins">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg>
+    </button>
+    <button class="nav" data-page="settings" title="Paramètres">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+    </button>
+    <div class="nav-grow"></div>
+    <button id="avatar" class="avatar" title="Compte"><span id="avatarletter">?</span><canvas id="avatarhead" class="hidden" width="8" height="8"></canvas></button>
+  </nav>
+
+  <main id="content">
+
+    <!-- Accueil -->
+    <section id="page-home" class="page">
+      <header class="page-head">
+        <h2 class="page-title">Content de te revoir, <span id="greetname" class="accent"></span></h2>
+        <span id="syncbadge" class="badge">…</span>
+      </header>
+
+      <div class="hero card">
+        <div class="hero-bg"></div>
+        <div class="hero-inner">
+          <span class="eyebrow">Modpack</span>
+          <h3 class="hero-title">Moroland S2</h3>
+          <p class="muted">Minecraft <b id="pmc">—</b> · Forge <b id="pforge">—</b> · <b id="pcount">0</b> mods &amp; fichiers</p>
+          <div id="banner" class="banner hidden"></div>
+          <button id="play" class="btn-play" disabled>JOUER</button>
+          <div id="progress" class="progress hidden">
+            <div class="bar"><div id="barfill"></div></div>
+            <p id="barlabel" class="muted small">&nbsp;</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid3">
+        <div class="card">
+          <span class="eyebrow">Serveur</span>
+          <h4 id="srvhost">—</h4>
+          <p class="muted"><i class="dot" id="srvdot2"></i><span id="srvtext">Vérification…</span></p>
+          <button id="copyip" class="btn-small">Copier l'adresse</button>
+        </div>
+        <div class="card span2">
+          <span class="eyebrow">Actualités</span>
+          <p id="news" class="news"></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Mods -->
+    <section id="page-mods" class="page hidden">
+      <header class="page-head">
+        <h2 class="page-title">Mods</h2>
+        <span class="muted"><b id="modcount">0</b> mods chargés · gérés par le serveur <span id="modhint" class="accent"></span></span>
+      </header>
+      <div class="searchbox">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+        <input id="modsearch" type="text" placeholder="Rechercher un mod…" autocomplete="off">
+      </div>
+      <div id="modlist" class="modlist card"></div>
+    </section>
+
+    <!-- Skins -->
+    <section id="page-skins" class="page hidden">
+      <header class="page-head">
+        <h2 class="page-title spaced">SKINS</h2>
+        <span id="skinmsg" class="small muted"></span>
+      </header>
+      <div class="skins-grid">
+        <div class="skin-col">
+          <h5 class="sec">SKIN ACTUEL</h5>
+          <div class="skin-stage">
+            <canvas id="skincanvas" width="300" height="420"></canvas>
+            <div class="stage-tools">
+              <button id="sk-fav" class="tool" title="Ajouter mon skin actuel aux favoris"><svg viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg></button>
+              <button id="sk-anim" class="tool" title="Animer / arrêter"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
+              <button id="sk-download" class="tool" title="Télécharger ce skin"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg></button>
+            </div>
+          </div>
+        </div>
+        <div class="skin-side">
+          <div class="sec-row">
+            <div class="upload-col">
+              <h5 class="sec">IMPORTER UN SKIN</h5>
+              <div id="dropzone" class="dropzone" tabindex="0">
+                <span class="plus">+</span>
+                <span class="small muted">Glisse un fichier ou clique</span>
+              </div>
+              <input id="skinfile" type="file" accept="image/png" class="hidden">
+            </div>
+            <div class="vsep"></div>
+            <div class="capes-col">
+              <h5 class="sec">CAPES</h5>
+              <div id="capelist" class="capelist"></div>
+            </div>
+          </div>
+          <h5 class="sec line"><span>FAVORIS</span></h5>
+          <div id="favlist" class="favlist"></div>
+          <p class="muted small center">Les changements sont enregistrés sur ton compte Minecraft officiel.</p>
+        </div>
+      </div>
+      <div id="savebar" class="savebar hidden">
+        <span><b>Modifications non enregistrées</b> <span class="muted small">— l'aperçu ci-dessus n'est pas encore sur ton compte.</span></span>
+        <div class="savebar-actions">
+          <button id="sv-cancel" class="btn-small">Annuler</button>
+          <button id="sv-save" class="btn-play small-play">Enregistrer</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Paramètres -->
+    <section id="page-settings" class="page hidden">
+      <header class="page-head">
+        <h2 class="page-title">Paramètres</h2>
+        <span class="warn small">À modifier avec précaution : de mauvais réglages peuvent rendre le jeu instable.</span>
+      </header>
+
+      <div class="setting card">
+        <div class="setting-head">
+          <span class="ico"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 1v4M15 1v4M9 19v4M15 19v4M1 9h4M1 15h4M19 9h4M19 15h4"/></svg></span>
+          <div class="setting-title">
+            <h4>Mémoire allouée (RAM)
+              <span class="info" tabindex="0">i
+                <span class="tip">La RAM est la mémoire que Minecraft peut utiliser. Trop peu : lags et plantages. Trop : le reste du PC ralentit. « Automatique » choisit la bonne valeur pour ton ordinateur.</span>
+              </span>
+            </h4>
+            <p id="ramhint" class="muted small"></p>
+          </div>
+          <b id="ramval" class="accent">—</b>
+        </div>
+        <label class="check"><input id="ramauto" type="checkbox"><span class="box"></span> Automatique (recommandé)</label>
+        <div class="sliderwrap">
+          <input id="ramslider" type="range" step="0.5">
+          <div id="ticks" class="ticks"></div>
+        </div>
+        <label class="precise">Valeur précise (Go) <input id="ramnum" type="number" step="0.5"></label>
+      </div>
+
+      <div class="setting card">
+        <div class="setting-head">
+          <span class="ico"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></span>
+          <div class="setting-title"><h4>Résolution du jeu</h4><p class="muted small">Taille de la fenêtre au lancement.</p></div>
+          <label class="check right"><input id="resenabled" type="checkbox"><span class="box"></span> Activé</label>
+        </div>
+        <div id="resbox" class="row-inline">
+          <label class="inline">L <input id="resw" type="number" min="640" step="10"></label>
+          <label class="inline">H <input id="resh" type="number" min="480" step="10"></label>
+          <label class="check"><input id="resfull" type="checkbox"><span class="box"></span> Plein écran</label>
+        </div>
+      </div>
+
+      <div class="setting card">
+        <div class="setting-head">
+          <span class="ico"><svg viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg></span>
+          <div class="setting-title"><h4>Arguments JVM</h4><p class="muted small">Options Java avancées (ex. <code>-XX:+UseG1GC</code>). Laisse vide si tu ne sais pas.</p></div>
+          <label class="check right"><input id="jvmenabled" type="checkbox"><span class="box"></span> Activé</label>
+        </div>
+        <input id="jvmargs" class="text" type="text" placeholder="-XX:+UseG1GC -XX:MaxGCPauseMillis=50" autocomplete="off" spellcheck="false">
+      </div>
+
+      <div class="setting card">
+        <div class="setting-head">
+          <span class="ico"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+          <div class="setting-title"><h4>Rejoindre le serveur automatiquement</h4><p class="muted small">Le jeu se connecte directement à Moroland au lancement.</p></div>
+          <label class="check right"><input id="autojoin" type="checkbox"><span class="box"></span> Activé</label>
+        </div>
+      </div>
+
+      <div class="setting card">
+        <div class="setting-head">
+          <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span>
+          <div class="setting-title"><h4>Dossier du jeu</h4><p class="muted small">Config, captures d'écran, journaux, rapports de crash.</p></div>
+          <button id="folder" class="btn-small">Ouvrir</button>
+        </div>
+      </div>
+
+      <div class="setting card">
+        <div class="setting-head">
+          <span class="ico"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg></span>
+          <div class="setting-title"><h4>Réparer l'installation</h4><p class="muted small">Revérifie tous les fichiers du pack et retélécharge ceux qui manquent ou sont abîmés. Tes mondes et tes captures ne sont pas touchés.</p></div>
+          <button id="repair" class="btn-small">Réparer</button>
+        </div>
+      </div>
+
+      <div class="setting card">
+        <div class="setting-head">
+          <span class="ico"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></span>
+          <div class="setting-title"><h4>Journal du launcher</h4></div>
+        </div>
+        <pre id="log"></pre>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Menu du compte -->
+<div id="accountmenu" class="popover hidden">
+  <p class="muted small">Connecté en tant que</p>
+  <b id="accountname"></b>
+  <button id="logout" class="btn-small danger">Se déconnecter</button>
+</div>
+
+<!-- ============ FENÊTRE DE CRASH ============ -->
+<div id="modal-crash" class="modal hidden">
+  <div class="modal-card crash">
+    <button id="crash-close" class="modal-x" aria-label="Fermer">×</button>
+    <div class="crash-art">
+      <svg viewBox="0 0 64 64" width="64" height="64"><g fill="#ff3b4e"><rect x="28" y="6" width="8" height="8"/><rect x="28" y="50" width="8" height="8"/><rect x="6" y="28" width="8" height="8"/><rect x="50" y="28" width="8" height="8"/><rect x="14" y="14" width="8" height="8"/><rect x="42" y="14" width="8" height="8"/><rect x="14" y="42" width="8" height="8"/><rect x="42" y="42" width="8" height="8"/><rect x="22" y="22" width="20" height="20"/></g></svg>
+    </div>
+    <h3>Crash du jeu détecté</h3>
+    <p id="crash-desc" class="muted"></p>
+    <div id="crash-cause" class="cause hidden">
+      <span class="eyebrow">Cause suspectée</span>
+      <div id="crash-mods"></div>
+    </div>
+    <button id="crash-relaunch" class="btn-play small-play">Relancer le jeu</button>
+    <div class="crash-actions">
+      <button id="crash-copy" class="btn-small">Copier le rapport</button>
+      <button id="crash-open" class="btn-small">Ouvrir le rapport</button>
+    </div>
+    <p class="muted small">Si le problème persiste, contacte un administrateur de Moroland en lui envoyant le rapport.</p>
+  </div>
+</div>
+
+<!-- Fenêtre d'import / favori de skin -->
+<div id="modal-skin" class="modal hidden">
+  <div class="modal-card skinmodal">
+    <button id="skin-close" class="modal-x" aria-label="Fermer">×</button>
+    <div class="skinmodal-body">
+      <div class="skinprev"><canvas id="skinprev" width="160" height="320"></canvas></div>
+      <div class="skinform">
+        <label class="field">Nom <input id="skin-name" class="text" type="text" maxlength="32" autocomplete="off"></label>
+        <div class="field">Modèle du joueur
+          <div class="radios">
+            <label class="radio"><input type="radio" name="skin-model" value="classic" checked><span class="dotr"></span> Wide</label>
+            <label class="radio"><input type="radio" name="skin-model" value="slim"><span class="dotr"></span> Slim</label>
+          </div>
+          <span class="small muted">Wide : bras de 4 pixels. Slim : bras de 3 pixels.</span>
+        </div>
+        <div class="skin-actions">
+          <button id="skin-apply" class="btn-play small-play">Utiliser ce skin</button>
+          <span id="skin-hint" class="small muted">Aperçu uniquement : rien ne change sur ton compte avant « Enregistrer ».</span>
+          <button id="skin-save" class="btn-small">Ajouter aux favoris</button>
+          <button id="skin-remove" class="btn-small danger hidden">Retirer des favoris</button>
+        </div>
+        <p id="skin-err" class="err hidden"></p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="vendor/skinview3d.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

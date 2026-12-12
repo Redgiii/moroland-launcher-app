@@ -1,0 +1,12 @@
+{
+    "name":  "Moroland",
+    "manifestUrl":  "https://redgiii.github.io/moroland-pack/manifest.json",
+    "pollSeconds":  60,
+    "ramMinMB":  2048,
+    "ramMaxMB":  6176,
+    "site":  "https://www.moroland.fr/",
+    "links":  {
+
+              },
+    "updateUrl":  "https://github.com/Redgiii/moroland-pack/releases/download/launcher"
+}

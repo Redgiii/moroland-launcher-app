@@ -1,0 +1,62 @@
+{
+    "name":  "moroland-launcher",
+    "productName":  "Moroland",
+    "version":  "1.0.3",
+    "description":  "Launcher Minecraft 1.20.1 Forge du serveur Moroland",
+    "main":  "main.js",
+    "scripts":  {
+                    "start":  "electron .",
+                    "manifest":  "node tools/build-manifest.js",
+                    "dist":  "electron-builder"
+                },
+    "license":  "MIT",
+    "dependencies":  {
+                         "@fontsource/outfit":  "^5.3.1",
+                         "electron-updater":  "^6.8.11",
+                         "extract-zip":  "^2.0.1",
+                         "minecraft-launcher-core":  "^3.18.2",
+                         "minecraft-server-util":  "^5.4.4",
+                         "msmc":  "^5.0.5",
+                         "prismarine-nbt":  "^2.8.0",
+                         "skinview3d":  "^3.4.2",
+                         "yauzl":  "^3.4.0"
+                     },
+    "devDependencies":  {
+                            "electron":  "^45.7.0",
+                            "electron-builder":  "^26.18.0",
+                            "png-to-ico":  "^3.0.2",
+                            "rcedit":  "^5.0.2",
+                            "sharp":  "^0.35.6"
+                        },
+    "build":  {
+                  "appId":  "fr.moroland.launcher",
+                  "files":  [
+                                "main.js",
+                                "preload.js",
+                                "launcher.config.json",
+                                "renderer/**/*",
+                                "build/icon.png"
+                            ],
+                  "win":  {
+                              "target":  "nsis",
+                              "icon":  "build/icon.ico",
+                              "signAndEditExecutable":  false
+                          },
+                  "nsis":  {
+                               "oneClick":  false,
+                               "allowToChangeInstallationDirectory":  true,
+                               "shortcutName":  "Moroland",
+                               "installerIcon":  "build/icon.ico",
+                               "uninstallerIcon":  "build/icon.ico"
+                           },
+                  "productName":  "Moroland",
+                  "artifactName":  "Moroland-Setup-${version}.${ext}",
+                  "publish":  {
+                                  "provider":  "generic",
+                                  "url":  "https://github.com/Redgiii/moroland-pack/releases/download/launcher"
+                              },
+                  "afterPack":  "tools/after-pack.js"
+              },
+    "author":  "Moroland",
+    "homepage":  "https://www.moroland.fr/"
+}
