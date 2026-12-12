@@ -27,7 +27,7 @@ Publier une mise à jour du pack : `npm run manifest -- <dossier-pack> <url-pack
 Installateur Windows : [dernière version](https://github.com/Redgiii/moroland-pack/releases/tag/launcher). Désinstallation depuis les « Applications installées » de Windows.
 
 ## Code signing policy
-La signature via SignPath Foundation n'est pas encore demandée ni acceptée : les installateurs actuels ne sont **pas signés**.
+La signature via SignPath Foundation est demandée (décembre 2026) mais pas encore acceptée : les installateurs actuels ne sont **pas signés**.
 Après acceptation : *Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).*
 
 - Auteur, relecteur et approbateur des signatures : [@Redgiii](https://github.com/Redgiii).
