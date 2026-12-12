@@ -1,0 +1,13 @@
+{
+  "actus": [
+    {
+      "titre": "Titre de l'actualité",
+      "date": "2026-12-12",
+      "categorie": "Annonce",
+      "resume": "Une ou deux phrases affichées sur la carte.",
+      "texte": "Le texte complet, affiché quand le joueur clique sur « Lire la suite ».\nUtilise \\n pour aller à la ligne.",
+      "image": "",
+      "lien": ""
+    }
+  ]
+}

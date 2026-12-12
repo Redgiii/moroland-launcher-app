@@ -85,18 +85,32 @@
         </div>
       </div>
 
-      <div class="grid3">
-        <div class="card">
+      <div class="card server">
+        <div class="srv-main">
           <span class="eyebrow">Serveur</span>
           <h4 id="srvhost">—</h4>
           <p class="muted"><i class="dot" id="srvdot2"></i><span id="srvtext">Vérification…</span></p>
           <button id="copyip" class="btn-small">Copier l'adresse</button>
         </div>
-        <div class="card span2">
-          <span class="eyebrow">Actualités</span>
-          <p id="news" class="news"></p>
+        <div class="srv-stat">
+          <b id="srvcount">—</b>
+          <span class="muted small">joueurs en ligne</span>
+          <div class="bar srv-bar"><div id="srvfill"></div></div>
         </div>
+        <div class="srv-stat srv-ping" id="srvpingbox">
+          <span class="signal" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+          <div><b id="srvping">—</b><span class="muted small">ping</span></div>
+        </div>
+        <div id="srvnames" class="srv-names hidden"></div>
       </div>
+
+      <section class="news-block">
+        <header class="news-head">
+          <h3>Actualités</h3>
+          <button id="news-more" class="linkbtn hidden">Voir plus ›</button>
+        </header>
+        <div id="newslist" class="news-grid"></div>
+      </section>
     </section>
 
     <!-- Mods -->
@@ -332,6 +346,18 @@
       <button id="crash-open" class="btn-small">Ouvrir le rapport</button>
     </div>
     <p class="muted small">Si le problème persiste, contacte un administrateur de Moroland en lui envoyant le rapport.</p>
+  </div>
+</div>
+
+<!-- Lecture d'une actualité -->
+<div id="modal-news" class="modal hidden">
+  <div class="modal-card newsmodal" role="dialog" aria-modal="true" aria-labelledby="nm-title">
+    <button id="nm-close" class="modal-x" aria-label="Fermer">×</button>
+    <img id="nm-img" class="nm-img" alt="">
+    <div class="nm-meta"><span id="nm-tag" class="news-tag"></span><span id="nm-date" class="muted small"></span></div>
+    <h3 id="nm-title"></h3>
+    <p id="nm-text" class="nm-text"></p>
+    <button id="nm-link" class="btn-small">Ouvrir sur le site</button>
   </div>
 </div>
 

@@ -1,13 +1,14 @@
 {
   "name": "moroland-launcher",
   "productName": "Moroland",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "description": "Launcher Minecraft 1.20.1 Forge du serveur Moroland",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
     "manifest": "node tools/build-manifest.js",
-    "dist": "electron-builder"
+    "dist": "electron-builder",
+    "dist:store": "electron-builder --win appx --publish never"
   },
   "license": "MIT",
   "dependencies": {
@@ -33,6 +34,7 @@
       "main.js",
       "preload.js",
       "discord.js",
+      "news.js",
       "launcher.config.json",
       "renderer/**/*",
       "build/icon.png"
@@ -55,7 +57,19 @@
       "provider": "generic",
       "url": "https://github.com/Redgiii/moroland-pack/releases/download/launcher"
     },
-    "afterPack": "tools/after-pack.js"
+    "afterPack": "tools/after-pack.js",
+    "appx": {
+      "identityName": "Moroland.MorolandLauncher",
+      "publisher": "CN=DE34F6B4-C885-4A48-A195-E65C580C9F75",
+      "publisherDisplayName": "Moroland",
+      "displayName": "Moroland Launcher",
+      "applicationId": "Moroland",
+      "backgroundColor": "#09090d",
+      "languages": [
+        "fr-FR"
+      ],
+      "artifactName": "Moroland-Store-${version}.${ext}"
+    }
   },
   "author": "Moroland",
   "homepage": "https://www.moroland.fr/",

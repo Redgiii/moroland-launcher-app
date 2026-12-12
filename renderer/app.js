@@ -101,7 +101,6 @@ function renderManifest(m) {
   if (!m) return;
   manifest = m;
   $('pmc').textContent = m.minecraft; $('pforge').textContent = m.forge; $('pcount').textContent = m.fileCount;
-  $('news').textContent = m.news || 'Aucune actualité pour le moment.';
   if (m.server) $('srvhost').textContent = m.server.host + (m.server.port && m.server.port !== 25565 ? ':' + m.server.port : '');
   packBadge();
   renderMods(); renderButton(); renderAbout();
@@ -147,10 +146,76 @@ async function refreshServer() {
   const r = await window.api.serverStatus();
   const s = r.ok ? r.data : { online: false };
   for (const id of ['srvdot', 'srvdot2']) $(id).className = 'dot ' + (s.online ? 'on' : 'off');
-  $('tbplayers').textContent = s.online ? s.players + ' en ligne' : 'Serveur hors ligne';
-  $('srvtext').textContent = s.online ? s.players + ' / ' + s.max + ' joueurs en ligne' : 'Hors ligne ou injoignable';
+  const ping = s.online && s.ping >= 0 ? s.ping : null;
+  $('tbplayers').textContent = s.online ? s.players + ' en ligne' + (ping == null ? '' : ' · ' + ping + ' ms') : 'Serveur hors ligne';
+  $('srvtext').textContent = s.online ? 'En ligne' : 'Hors ligne ou injoignable';
+  $('srvcount').textContent = s.online ? s.players + ' / ' + s.max : '—';
+  $('srvfill').style.width = s.online && s.max ? Math.min(100, s.players / s.max * 100) + '%' : '0';
+  $('srvping').textContent = ping == null ? '—' : ping + ' ms';
+  const bars = ping == null ? 0 : ping < 60 ? 5 : ping < 100 ? 4 : ping < 150 ? 3 : ping < 250 ? 2 : 1;
+  document.querySelectorAll('.signal i').forEach((b, i) => b.classList.toggle('on', i < bars));
+  $('srvpingbox').classList.toggle('slow', bars > 0 && bars < 3);
+  const names = (s.online && s.names) || [];
+  $('srvnames').textContent = '';
+  for (const n of names) { const chip = document.createElement('span'); chip.textContent = n; $('srvnames').appendChild(chip); }
+  $('srvnames').classList.toggle('hidden', !names.length);
 }
 setInterval(refreshServer, 30000);
+
+/* ---------- actualités ---------- */
+let newsItems = [], newsAll = false, newsOpen = null;
+const fmtDate = (d) => (d ? new Date(d + 'T12:00:00').toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' }) : '');
+const newsKind = (c) => (/jour|patch|version/i.test(c) ? 'maj' : /v[ée]nement|event/i.test(c) ? 'event' : 'annonce');
+function el(tag, cls, content) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (content) e.textContent = content;
+  return e;
+}
+function newsCard(n) {
+  const card = el('article', 'news-card');
+  const art = el('div', 'news-art ' + newsKind(n.categorie));
+  if (n.image) { const img = el('img'); img.src = n.image; img.alt = ''; art.appendChild(img); }
+  art.appendChild(el('span', 'news-tag', n.categorie));
+  const body = el('div', 'news-body');
+  if (n.date) body.appendChild(el('span', 'news-date', fmtDate(n.date)));
+  body.append(el('h4', '', n.titre), el('p', '', n.resume));
+  const more = el('button', 'btn-small news-read', 'Lire la suite →');
+  more.onclick = () => openNews(n);
+  body.appendChild(more);
+  card.append(art, body);
+  return card;
+}
+function renderNews() {
+  const box = $('newslist'); box.textContent = '';
+  if (!newsItems.length) box.appendChild(el('p', 'card news-empty muted', 'Aucune actualité pour le moment.'));
+  for (const n of newsAll ? newsItems : newsItems.slice(0, 3)) box.appendChild(newsCard(n));
+  $('news-more').classList.toggle('hidden', newsItems.length <= 3);
+  $('news-more').textContent = newsAll ? 'Voir moins' : 'Voir plus ›';
+}
+function openNews(n) {
+  newsOpen = n;
+  $('nm-img').classList.toggle('hidden', !n.image); if (n.image) $('nm-img').src = n.image;
+  $('nm-tag').textContent = n.categorie; $('nm-date').textContent = fmtDate(n.date);
+  $('nm-title').textContent = n.titre; $('nm-text').textContent = n.texte;
+  $('nm-link').classList.toggle('hidden', !n.lien);
+  $('modal-news').classList.remove('hidden'); document.querySelector('.newsmodal').scrollTop = 0;
+}
+const closeNews = () => $('modal-news').classList.add('hidden');
+$('nm-close').onclick = closeNews;
+$('nm-link').onclick = () => newsOpen && newsOpen.lien && window.api.openUrl(newsOpen.lien);
+$('modal-news').onclick = (e) => { if (e.target === $('modal-news')) closeNews(); };
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeNews(); });
+$('news-more').onclick = () => { newsAll = !newsAll; renderNews(); };
+let newsSeen = '';
+async function refreshNews() {
+  const r = await window.api.news();
+  if (!r.ok) return;
+  const seen = JSON.stringify(r.data);
+  if (seen === newsSeen && $('newslist').childElementCount) return; // rien de neuf : on ne redessine pas
+  newsSeen = seen; newsItems = r.data; renderNews();
+}
+setInterval(refreshNews, 5 * 60 * 1000);
 $('copyip').onclick = async () => {
   try { await navigator.clipboard.writeText($('srvhost').textContent); $('copyip').textContent = 'Adresse copiée ✓'; }
   catch { $('copyip').textContent = 'Copie impossible'; }
@@ -533,6 +598,7 @@ $('ab-check').onclick = async () => {
   const s = r.ok ? r.data : { status: 'error' };
   $('ab-update').textContent = s.status === 'available' ? 'Nouvelle version ' + s.version + ' : bouton sur la page d\'accueil.'
     : s.status === 'latest' ? 'Tu as la dernière version.'
+    : s.status === 'store' ? 'Les mises à jour arrivent par le Microsoft Store.'
     : s.status === 'dev' ? 'Recherche disponible seulement dans le launcher installé.'
     : 'Recherche impossible (pas de connexion ?).';
 };
@@ -560,5 +626,6 @@ $('ab-check').onclick = async () => {
   if (!d.manifest) badge('Manifeste injoignable', 'off');
   setUser(d.user);
   refreshServer();
+  refreshNews();
   window.api.ready();
 })();

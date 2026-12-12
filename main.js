@@ -18,7 +18,19 @@ let manifestEtag = null;
 let mcAuth = null; // objet auth MCLC
 let pollTimer = null;
 
-const root = () => path.join(app.getPath('appData'), '.' + slug(config.name));
+// Version Microsoft Store : Windows y redirige les écritures dans AppData vers un dossier effacé à la désinstallation,
+// les données sont donc rangées directement dans le dossier de l'utilisateur.
+const root = () => path.join(process.windowsStore ? require('os').homedir() : app.getPath('appData'), '.' + slug(config.name));
+// Premier lancement de la version Store : reprend le temps de jeu et les réglages de la version .exe (pas la connexion).
+function importExeSettings() {
+  if (!process.windowsStore || fs.existsSync(stateFile())) return;
+  try {
+    const old = JSON.parse(fs.readFileSync(path.join(app.getPath('appData'), '.' + slug(config.name), 'state.json'), 'utf8'));
+    delete old.refresh; delete old.refreshEnc; delete old.name; delete old.installedVersion;
+    fs.mkdirSync(root(), { recursive: true });
+    fs.writeFileSync(stateFile(), JSON.stringify(old));
+  } catch {} // pas de version .exe sur ce PC
+}
 const gameDir = () => path.join(root(), 'game');
 const runtimeDir = () => path.join(root(), 'runtime');
 const stateFile = () => path.join(root(), 'state.json');
@@ -661,13 +673,26 @@ function detectCrash(code, startedAt) {
   return { code, description, suspects: suspects.slice(0, 3), hasReport: !!report };
 }
 
+/* ---------- Actualités (news.json publié à côté du manifeste) ---------- */
+let newsFeed = null;
+async function readNews() {
+  newsFeed = newsFeed || require('./news')(httpGet, config.newsUrl || new URL('news.json', config.manifestUrl).href);
+  const items = await newsFeed.load();
+  if (items) return items;
+  // pas de news.json : on reprend le petit texte du manifeste, s'il y en a un
+  const old = manifest && String(manifest.news || '').trim();
+  return old ? [{ titre: 'Moroland', categorie: 'Annonce', date: '', resume: old.slice(0, 300), texte: old, image: '', lien: '' }] : [];
+}
+
 /* ---------- Statut du serveur (liste de serveurs Minecraft) ---------- */
 async function serverStatus() {
   if (!manifest || !manifest.server) return { online: false };
   const util = require('minecraft-server-util');
   try {
     const r = await util.status(manifest.server.host, manifest.server.port || 25565, { timeout: 4000 });
-    return { online: true, players: r.players.online, max: r.players.max, host: manifest.server.host };
+    // seuls de vrais pseudos sont gardés : certains serveurs mettent du texte libre dans cette liste
+    const names = (r.players.sample || []).map((p) => p.name).filter((n) => /^\w{2,16}$/.test(n)).slice(0, 12);
+    return { online: true, players: r.players.online, max: r.players.max, ping: Math.round(r.roundTripLatency), names, host: manifest.server.host };
   } catch { return { online: false, host: manifest.server.host }; }
 }
 
@@ -928,6 +953,7 @@ ipcMain.handle('init', wrap(async () => {
            about: { os: `${require('os').version()} (${require('os').release()})`, source: config.source || '' } };
 }));
 ipcMain.handle('server-status', wrap(serverStatus));
+ipcMain.handle('news', wrap(readNews));
 ipcMain.handle('mods-info', wrap(modsInfo));
 ipcMain.handle('skin-profile', wrap(skinProfile));
 ipcMain.handle('skin-upload', wrap((_e, a) => skinUpload(a.image, a.variant)));
@@ -951,7 +977,7 @@ ipcMain.handle('skin-fav-remove', wrap(async (_e, id) => {
 }));
 ipcMain.handle('open-url', wrap(async (_e, url) => {
   // seuls les liens https vers le site/Discord déclarés dans launcher.config.json sont autorisés
-  const allowed = [config.site, config.source, ...Object.values(config.links || {})].filter(Boolean);
+  const allowed = [config.site, config.source, ...Object.values(config.links || {}), ...(newsFeed ? newsFeed.links() : [])].filter(Boolean);
   if (!allowed.includes(url)) throw new Error('Lien non autorisé');
   await shell.openExternal(url);
 }));
@@ -992,13 +1018,14 @@ ipcMain.handle('open-folder', wrap(async () => { fs.mkdirSync(gameDir(), { recur
 let updateInfo = null; // { state: 'available' | 'downloading' | 'ready', version, pct } — gardé ici pour l'interface qui s'ouvre après
 let checkForUpdate = null; // défini seulement dans l'application installée
 ipcMain.handle('launcher-update-check', wrap(async () => {
+  if (process.windowsStore) return { status: 'store' };
   if (!checkForUpdate) return { status: 'dev' };
   if (!updateInfo) await checkForUpdate();
   return updateInfo ? { status: 'available', version: updateInfo.version } : { status: 'latest' };
 }));
 const pushUpdate = (u) => { updateInfo = u; send('launcher-update', u); };
 function setupAutoUpdate() {
-  if (!app.isPackaged || !config.updateUrl) return; // seulement dans l'application installée
+  if (!app.isPackaged || !config.updateUrl || process.windowsStore) return; // le Store met lui-même à jour // seulement dans l'application installée
   let autoUpdater;
   try { ({ autoUpdater } = require('electron-updater')); } catch (e) { return log('Mise à jour du launcher indisponible : ' + e.message); }
   autoUpdater.setFeedURL({ provider: 'generic', url: config.updateUrl });
@@ -1026,6 +1053,6 @@ function setupAutoUpdate() {
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => { const w = splash || win; if (w) { if (w.isMinimized()) w.restore(); w.focus(); } });
-  app.whenReady().then(() => { createSplash(); createWindow(); setupAutoUpdate(); });
+  app.whenReady().then(() => { importExeSettings(); createSplash(); createWindow(); setupAutoUpdate(); });
 }
 app.on('window-all-closed', () => app.quit());
