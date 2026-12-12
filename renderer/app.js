@@ -119,6 +119,7 @@ window.api.onLog(log);
 window.api.onManifest(renderManifest);
 window.api.onState((s) => {
   state = s; renderButton();
+  $('fx').classList.toggle('paused', s === 'running'); // rien à animer pendant que le jeu tourne
   if (s === 'preparing') showProgress(); else hideProgress(s === 'running' ? 1500 : 0);
 });
 window.api.onSynced((v) => { installed = v; packBadge(); renderAbout(); hideProgress(1500); });
@@ -244,6 +245,7 @@ const saveJvm = () => window.api.settings({ jvmEnabled: $('jvmenabled').checked,
 $('jvmenabled').onchange = () => { $('jvmargs').disabled = !$('jvmenabled').checked; saveJvm(); };
 $('jvmargs').onchange = saveJvm;
 $('autojoin').onchange = (e) => window.api.settings({ autoJoin: e.target.checked });
+$('discord').onchange = (e) => window.api.settings({ discord: e.target.checked });
 $('folder').onclick = () => window.api.openFolder();
 $('repair').onclick = async () => {
   const b = $('repair'); b.disabled = true; b.textContent = 'Vérification…';
@@ -483,7 +485,18 @@ $('sk-download').onclick = () => {
 };
 
 /* ---------- à propos ---------- */
-let about = null, installed = null;
+let about = null, installed = null, played = { playMs: 0, lastPlayed: null };
+function formatPlayTime(ms) {
+  const min = Math.floor(ms / 60000), h = Math.floor(min / 60);
+  if (!min) return ms ? 'moins d\'une minute' : 'aucune partie';
+  return h ? h + ' h ' + String(min % 60).padStart(2, '0') : min + ' min';
+}
+function renderPlayTime(p) {
+  played = p;
+  $('playtime').textContent = $('ab-playtime').textContent = formatPlayTime(p.playMs);
+  $('ab-lastplayed').textContent = p.lastPlayed ? new Date(p.lastPlayed).toLocaleDateString('fr-FR') : '—';
+}
+window.api.onPlaytime(renderPlayTime);
 const packState = () => !installed ? 'Pas encore installé' : installed === manifest.version ? 'À jour' : 'Mise à jour disponible';
 function packBadge() {
   const s = packState();
@@ -527,7 +540,7 @@ $('ab-check').onclick = async () => {
 /* ---------- démarrage ---------- */
 (async () => {
   const r = await window.api.init();
-  if (!r.ok) { showScreen('login'); $('loginerr').textContent = 'Erreur de démarrage : ' + r.error; $('loginerr').classList.remove('hidden'); return; }
+  if (!r.ok) { showScreen('login'); $('loginerr').textContent = 'Erreur de démarrage : ' + r.error; $('loginerr').classList.remove('hidden'); window.api.ready(); return; }
   const d = r.data;
   site = d.site; about = d.about; about.version = d.version; installed = d.installed; launcherUpdate = d.launcherUpdate || null; // mise à jour déjà détectée avant l'ouverture de l'interface
   document.title = d.name; $('tbname').textContent = d.name; $('loginname').textContent = d.name;
@@ -539,10 +552,13 @@ $('ab-check').onclick = async () => {
   $('ramslider').min = $('ramnum').min = ram.minGB; $('ramslider').max = $('ramnum').max = ram.maxGB;
   buildTicks(); renderRam();
   $('autojoin').checked = d.autoJoin;
+  $('discord').checked = d.discord;
   $('resenabled').checked = d.res.enabled; $('resw').value = d.res.w; $('resh').value = d.res.h; $('resfull').checked = d.res.fullscreen; renderRes();
   $('jvmenabled').checked = d.jvm.enabled; $('jvmargs').value = d.jvm.args; $('jvmargs').disabled = !d.jvm.enabled;
   renderManifest(d.manifest);
+  renderPlayTime(d.playtime);
   if (!d.manifest) badge('Manifeste injoignable', 'off');
   setUser(d.user);
   refreshServer();
+  window.api.ready();
 })();

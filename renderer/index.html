@@ -36,6 +36,8 @@
 
 <!-- ============ APPLICATION ============ -->
 <div id="app" class="screen hidden">
+  <!-- fond animé discret -->
+  <div id="fx" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <nav id="sidebar">
     <img src="logo.png" alt="" class="nav-logo">
     <div class="nav-sep"></div>
@@ -73,6 +75,7 @@
           <span class="eyebrow">Modpack</span>
           <h3 class="hero-title">Moroland S2</h3>
           <p class="muted">Minecraft <b id="pmc">—</b> · Forge <b id="pforge">—</b> · <b id="pcount">0</b> mods &amp; fichiers</p>
+          <p class="muted">Temps de jeu : <b id="playtime">—</b></p>
           <div id="banner" class="banner hidden"></div>
           <button id="play" class="btn-play" disabled>JOUER</button>
           <div id="progress" class="progress hidden">
@@ -217,6 +220,14 @@
 
       <div class="setting card">
         <div class="setting-head">
+          <span class="ico"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg></span>
+          <div class="setting-title"><h4>Statut Discord</h4><p class="muted small">Tes amis voient que tu joues à Moroland pendant une partie. Discord doit être ouvert.</p></div>
+          <label class="check right"><input id="discord" type="checkbox"><span class="box"></span> Activé</label>
+        </div>
+      </div>
+
+      <div class="setting card">
+        <div class="setting-head">
           <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span>
           <div class="setting-title"><h4>Dossier du jeu</h4><p class="muted small">Config, captures d'écran, journaux, rapports de crash.</p></div>
           <button id="folder" class="btn-small">Ouvrir</button>
@@ -263,6 +274,8 @@
           <div><span>Version</span><b id="ab-pack">—</b></div>
           <div><span>État</span><b id="ab-packstate">—</b></div>
           <div><span>Fichiers</span><b id="ab-files">—</b></div>
+          <div><span>Temps de jeu</span><b id="ab-playtime">—</b></div>
+          <div><span>Dernière partie</span><b id="ab-lastplayed">—</b></div>
           </div>
         </div>
         <div class="card">

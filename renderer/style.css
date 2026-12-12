@@ -293,3 +293,29 @@ input[type=range]:disabled::-webkit-slider-thumb { cursor: default; }
 .about-list b { text-align: right; font-weight: 500; }
 .about-links { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 16px; }
 .about-links p { margin-left: auto; }
+
+/* ---------- Fond animé discret ---------- */
+#fx { position: fixed; top: 38px; left: 72px; right: 0; bottom: 0; overflow: hidden; pointer-events: none; }
+.page { position: relative; }
+#fx::before, #fx::after { content: ''; position: absolute; width: 620px; height: 620px; border-radius: 50%; }
+#fx::before { left: -220px; bottom: -300px; background: radial-gradient(closest-side, rgba(109,40,217,.20), transparent); animation: fx-drift 22s ease-in-out infinite alternate; }
+#fx::after { right: -240px; top: 10%; background: radial-gradient(closest-side, rgba(166,91,255,.14), transparent); animation: fx-drift 28s ease-in-out infinite alternate-reverse; }
+#fx i { position: absolute; top: 100%; background: var(--accent); border-radius: 1px; opacity: 0; animation: fx-rise linear infinite; }
+#fx i:nth-child(1) { left: 4%; width: 6px; height: 6px; animation-duration: 26s; animation-delay: -2s; }
+#fx i:nth-child(2) { left: 11%; width: 4px; height: 4px; animation-duration: 19s; animation-delay: -11s; }
+#fx i:nth-child(3) { left: 18%; width: 9px; height: 9px; animation-duration: 33s; animation-delay: -20s; }
+#fx i:nth-child(4) { left: 27%; width: 3px; height: 3px; animation-duration: 22s; animation-delay: -6s; }
+#fx i:nth-child(5) { left: 34%; width: 5px; height: 5px; animation-duration: 29s; animation-delay: -15s; }
+#fx i:nth-child(6) { left: 42%; width: 4px; height: 4px; animation-duration: 24s; animation-delay: -1s; }
+#fx i:nth-child(7) { left: 50%; width: 7px; height: 7px; animation-duration: 35s; animation-delay: -25s; }
+#fx i:nth-child(8) { left: 57%; width: 3px; height: 3px; animation-duration: 21s; animation-delay: -9s; }
+#fx i:nth-child(9) { left: 64%; width: 8px; height: 8px; animation-duration: 31s; animation-delay: -4s; }
+#fx i:nth-child(10) { left: 71%; width: 4px; height: 4px; animation-duration: 23s; animation-delay: -17s; }
+#fx i:nth-child(11) { left: 78%; width: 6px; height: 6px; animation-duration: 28s; animation-delay: -13s; }
+#fx i:nth-child(12) { left: 85%; width: 3px; height: 3px; animation-duration: 20s; animation-delay: -3s; }
+#fx i:nth-child(13) { left: 91%; width: 7px; height: 7px; animation-duration: 34s; animation-delay: -22s; }
+#fx i:nth-child(14) { left: 96%; width: 4px; height: 4px; animation-duration: 25s; animation-delay: -8s; }
+#fx.paused::before, #fx.paused::after, #fx.paused i { animation-play-state: paused; }
+@keyframes fx-rise { 10% { opacity: .38; } 75% { opacity: .2; } to { transform: translateY(-100vh) rotate(220deg); opacity: 0; } }
+@keyframes fx-drift { to { transform: translate(120px, -80px) scale(1.15); } }
+@media (prefers-reduced-motion: reduce) { #fx i { display: none; } #fx::before, #fx::after { animation: none; } }

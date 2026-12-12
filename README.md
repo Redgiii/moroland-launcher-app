@@ -20,6 +20,7 @@ Publier une mise à jour du pack : `npm run manifest -- <dossier-pack> <url-pack
 
 ## Confidentialité
 - Le launcher n'a ni publicité, ni boutique, ni statistiques.
+- Pendant une partie, le statut « Joue à Moroland » est envoyé à l'application Discord ouverte sur le PC (désactivable dans les paramètres).
 - Le jeton de connexion reste sur le PC du joueur (`%APPDATA%\.moroland`).
 - Connexions réseau : Microsoft / Xbox / Minecraft (connexion et skins), GitHub (modpack et mises à jour), sources officielles de Java, Forge et Minecraft, et le serveur Moroland.
 

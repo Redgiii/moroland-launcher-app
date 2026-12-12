@@ -1,0 +1,29 @@
+/* Écran de démarrage */
+@font-face { font-family: Outfit; font-weight: 400; src: url(fonts/outfit-latin-400-normal.woff2) format('woff2'); }
+@font-face { font-family: Outfit; font-weight: 700; src: url(fonts/outfit-latin-700-normal.woff2) format('woff2'); }
+html, body { height: 100%; margin: 0; overflow: hidden; }
+body {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  font-family: Outfit, Segoe UI, sans-serif; color: #ece8f7; user-select: none; -webkit-app-region: drag;
+  background: radial-gradient(circle at 50% 38%, #24103f 0%, #100a1c 45%, #09090d 75%);
+}
+.emblem { position: relative; width: 168px; height: 168px; display: grid; place-items: center; animation: enter .6s ease-out both; }
+.emblem img { width: 112px; height: 112px; border-radius: 24px; box-shadow: 0 0 40px rgba(166,91,255,.45); animation: float 2.4s ease-in-out infinite; }
+.ring { position: absolute; inset: 0; border-radius: 50%; animation: spin 1.4s linear infinite;
+  background: conic-gradient(transparent 0 40%, #6d28d9 70%, #c7a2ff 98%, transparent);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px)); }
+h1 { margin: 26px 0 4px; font-size: 26px; letter-spacing: .32em; text-indent: .32em; animation: enter .6s .12s ease-out both; }
+p { margin: 0; font-size: 13px; color: #8b84a2; animation: enter .6s .2s ease-out both; }
+.bar { width: 200px; height: 3px; margin-top: 26px; border-radius: 3px; overflow: hidden; background: #1d1d2a; }
+.bar div { width: 40%; height: 100%; border-radius: 3px; background: linear-gradient(90deg, #6d28d9, #c7a2ff); animation: slide 1.3s ease-in-out infinite; }
+/* petits cubes qui montent, clin d'œil à Minecraft */
+.stars i { position: absolute; bottom: -10px; width: 6px; height: 6px; background: #a65bff; opacity: 0; animation: rise 3.2s linear infinite; }
+.stars i:nth-child(1) { left: 9%; } .stars i:nth-child(2) { left: 22%; animation-delay: .9s; width: 4px; height: 4px; }
+.stars i:nth-child(3) { left: 34%; animation-delay: 2.1s; } .stars i:nth-child(4) { left: 47%; animation-delay: .4s; width: 3px; height: 3px; }
+.stars i:nth-child(5) { left: 61%; animation-delay: 1.6s; } .stars i:nth-child(6) { left: 73%; animation-delay: .2s; width: 4px; height: 4px; }
+.stars i:nth-child(7) { left: 84%; animation-delay: 1.2s; } .stars i:nth-child(8) { left: 93%; animation-delay: 2.6s; width: 4px; height: 4px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes float { 50% { transform: translateY(-5px); } }
+@keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
+@keyframes enter { from { opacity: 0; transform: translateY(10px); } }
+@keyframes rise { 15% { opacity: .5; } to { transform: translateY(-440px) rotate(180deg); opacity: 0; } }

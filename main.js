@@ -11,6 +11,7 @@ const config = JSON.parse(fs.readFileSync(path.join(__dirname, 'launcher.config.
 
 let win;
 let gameRunning = false;
+let inGame = false; // Minecraft est réellement lancé (statut Discord)
 let syncing = false;
 let manifest = null;
 let manifestEtag = null;
@@ -518,6 +519,35 @@ async function autoLogin() {
   }
 }
 
+/* ---------- Statut Discord ---------- */
+let presence = null;
+function updateDiscord() {
+  if (!config.discordClientId) return;
+  if (inGame && loadState().discord !== false) {
+    presence = presence || require('./discord')(config.discordClientId, { details: 'Modpack Moroland S2', state: 'play.moroland.fr' });
+    presence.start();
+  } else if (presence) presence.stop();
+}
+
+/* ---------- Temps de jeu ---------- */
+// Rangé par compte Minecraft (uuid). Compté seulement pendant que le jeu tourne, et enregistré chaque minute.
+let playTick = null, playTimer = null, playUuid = null;
+function playTime(uuid) {
+  const t = uuid && (loadState().playtime || {})[uuid];
+  return { playMs: (t && t.ms) || 0, lastPlayed: (t && t.last) || null };
+}
+function addPlayTime() {
+  if (playTick === null) return;
+  const now = Date.now();
+  const playMs = playTime(playUuid).playMs + Math.min(now - playTick, 90000); // le plafond ignore une mise en veille du PC
+  playTick = now;
+  saveState({ playtime: { ...loadState().playtime, [playUuid]: { ms: playMs, last: now } } });
+  if (mcAuth && mcAuth.uuid === playUuid) send('playtime', { playMs, lastPlayed: now });
+}
+function startPlayTime(uuid) { stopPlayTime(); playUuid = uuid; playTick = Date.now(); playTimer = setInterval(addPlayTime, 60000); }
+function stopPlayTime() { clearInterval(playTimer); addPlayTime(); playTick = null; }
+app.on('before-quit', stopPlayTime);
+
 /* ---------- Lancement ---------- */
 async function play() {
   if (gameRunning) return;
@@ -579,6 +609,7 @@ async function play() {
       clearInterval(watchdog);
       if (!gameRunning) return;
       gameRunning = false; send('state', 'idle'); send('closed', code);
+      inGame = false; updateDiscord(); stopPlayTime();
       try { const crash = detectCrash(code, startedAt); if (crash) send('crash', crash); } catch (e) { console.log('crash check', e); }
     };
     launcher.on('close', onEnd);
@@ -586,6 +617,7 @@ async function play() {
     if (!proc) throw new Error('Le jeu n\'a pas pu démarrer (voir les logs)');
     tracker.finish('mc'); tracker.setLabel('Jeu lancé');
     send('state', 'running');
+    inGame = true; updateDiscord(); startPlayTime(opts.authorization.uuid);
     // 'exit' part dès que Java se termine, même si un processus enfant (ex. lecteur vidéo d'un mod)
     // garde les flux ouverts, ce qui empêcherait 'close' d'arriver. La surveillance est un filet de sécurité.
     proc.on('exit', onEnd);
@@ -845,9 +877,29 @@ const favsWithImages = () => readFavs().map((f) => {
 }).filter((f) => f.image);
 
 /* ---------- Fenêtre / IPC ---------- */
+// Écran de démarrage : affiché tout de suite, remplacé par la fenêtre principale quand l'interface est prête.
+let splash = null, splashShownAt = 0;
+function createSplash() {
+  splash = new BrowserWindow({
+    width: 340, height: 400, frame: false, resizable: false, maximizable: false, fullscreenable: false, show: false,
+    backgroundColor: '#09090d', title: config.name, icon: path.join(__dirname, 'build', 'icon.png')
+  });
+  splash.once('ready-to-show', () => { if (splash) { splash.show(); splashShownAt = Date.now(); } });
+  splash.on('closed', () => { splash = null; if (win && !win.isDestroyed() && !win.isVisible()) app.quit(); });
+  splash.loadFile(path.join(__dirname, 'renderer', 'splash.html'));
+}
+function reveal() {
+  if (!win || win.isDestroyed() || win.isVisible()) return;
+  win.show();
+  if (splash) splash.destroy();
+  splash = null;
+}
+// au moins 1,5 s d'écran de démarrage, pour éviter un simple clignotement
+ipcMain.on('ui-ready', () => setTimeout(reveal, Math.max(0, 1500 - (Date.now() - (splashShownAt || Date.now())))));
+
 function createWindow() {
   win = new BrowserWindow({
-    width: 1120, height: 700, minWidth: 980, minHeight: 620, backgroundColor: '#09090d',
+    show: false, width: 1120, height: 700, minWidth: 980, minHeight: 620, backgroundColor: '#09090d',
     title: config.name, icon: path.join(__dirname, 'build', 'icon.png'),
     // barre de titre personnalisée : seuls les boutons Windows (réduire, agrandir, fermer) restent, aux couleurs du launcher
     titleBarStyle: 'hidden', titleBarOverlay: { color: '#09090d', symbolColor: '#cfc4ee', height: 38 },
@@ -855,6 +907,7 @@ function createWindow() {
   });
   win.setMenuBarVisibility(false);
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  setTimeout(reveal, 20000); // filet de sécurité (connexion très lente)
 }
 
 const wrap = (fn) => async (...a) => { try { return { ok: true, data: await fn(...a) }; } catch (e) { return { ok: false, error: e.message }; } };
@@ -867,7 +920,8 @@ ipcMain.handle('init', wrap(async () => {
   const user = await autoLogin();
   return { name: config.name, version: app.getVersion(), launcherUpdate: updateInfo, user, manifest: publicManifest(), installed: st.installedVersion || null,
            ram: { totalMB: totalRamMB(), maxMB: maxAllowedRamMB(), recommendedMB: recommendedRamMB(), auto: st.ramAuto !== false, mb: effectiveRamMB(st) },
-           autoJoin: st.autoJoin !== false,
+           playtime: playTime(user && mcAuth && mcAuth.uuid),
+           autoJoin: st.autoJoin !== false, discord: st.discord !== false,
            res: { enabled: !!st.resEnabled, w: st.resW || 1280, h: st.resH || 720, fullscreen: !!st.resFullscreen },
            jvm: { enabled: !!st.jvmEnabled, args: st.jvmArgs || '' },
            links: config.links || {}, site: config.site || '',
@@ -908,10 +962,14 @@ ipcMain.handle('copy-crash', wrap(async () => {
   if (!lastCrash.isReport) txt = txt.split(/\r?\n/).slice(-300).join('\n'); // fin du journal si pas de rapport
   require('electron').clipboard.writeText(txt);
 }));
-ipcMain.handle('login', wrap(login));
+ipcMain.handle('login', wrap(async () => {
+  const user = await login();
+  send('playtime', playTime(mcAuth && mcAuth.uuid)); // temps de jeu du compte qui vient de se connecter
+  return user;
+}));
 ipcMain.handle('logout', wrap(async () => { mcAuth = null; saveState({ refresh: null, name: null }); }));
 ipcMain.handle('play', wrap(play));
-ipcMain.handle('settings', wrap(async (_e, s) => saveState(s)));
+ipcMain.handle('settings', wrap(async (_e, s) => { saveState(s); if (s && 'discord' in s) updateDiscord(); }));
 // « Réparer » : revérifie CHAQUE fichier du pack (sans se fier au cache) et retélécharge ce qui manque ou est abîmé.
 ipcMain.handle('repair', wrap(async () => {
   if (gameRunning) throw new Error('Ferme le jeu avant de réparer.');
@@ -967,7 +1025,7 @@ function setupAutoUpdate() {
 // Une seule fenêtre du launcher à la fois.
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  app.on('second-instance', () => { const w = BrowserWindow.getAllWindows()[0]; if (w) { if (w.isMinimized()) w.restore(); w.focus(); } });
-  app.whenReady().then(() => { createWindow(); setupAutoUpdate(); });
+  app.on('second-instance', () => { const w = splash || win; if (w) { if (w.isMinimized()) w.restore(); w.focus(); } });
+  app.whenReady().then(() => { createSplash(); createWindow(); setupAutoUpdate(); });
 }
 app.on('window-all-closed', () => app.quit());

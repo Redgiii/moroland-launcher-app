@@ -11,5 +11,6 @@ contextBridge.exposeInMainWorld('api', {
   openUrl: call('open-url'), checkUpdate: call('launcher-update-check'), openCrash: call('open-crash'), copyCrash: call('copy-crash'),
   onLog: on('log'), onProgress: on('progress'), onManifest: on('manifest'), onState: on('state'),
   onSynced: on('synced'), onUpdatePending: on('update-pending'), onLauncherUpdate: on('launcher-update'), onOffline: on('offline'),
-  onClosed: on('closed'), onCrash: on('crash')
+  ready: () => ipcRenderer.send('ui-ready'),
+  onPlaytime: on('playtime'), onClosed: on('closed'), onCrash: on('crash')
 });
