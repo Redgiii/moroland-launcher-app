@@ -12,10 +12,6 @@
 <div id="titlebar">
   <img src="logo.png" alt="" class="tb-logo"><span class="tb-name" id="tbname">Moroland</span>
   <span class="tb-sep"></span>
-  <span class="tb-meta">Launcher <b id="tbver">—</b></span>
-  <span class="tb-sep"></span>
-  <span class="tb-meta">Pack <b id="tbpack">—</b></span>
-  <span class="tb-sep"></span>
   <span class="tb-meta"><i class="dot" id="srvdot"></i><span id="tbplayers">Serveur…</span></span>
 </div>
 
@@ -54,6 +50,9 @@
     </button>
     <button class="nav" data-page="settings" title="Paramètres">
       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+    </button>
+    <button class="nav" data-page="about" title="À propos">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>
     </button>
     <div class="nav-grow"></div>
     <button id="avatar" class="avatar" title="Compte"><span id="avatarletter">?</span><canvas id="avatarhead" class="hidden" width="8" height="8"></canvas></button>
@@ -238,6 +237,57 @@
           <div class="setting-title"><h4>Journal du launcher</h4></div>
         </div>
         <pre id="log"></pre>
+      </div>
+    </section>
+
+    <!-- À propos -->
+    <section id="page-about" class="page hidden">
+      <header class="page-head">
+        <h2 class="page-title">À propos</h2>
+        <button id="ab-copy" class="btn-small">Copier les informations</button>
+      </header>
+
+      <div class="card about-head">
+        <img src="logo.png" alt="">
+        <div class="about-title">
+          <h3>Moroland Launcher <span class="accent" id="ab-version"></span></h3>
+          <p id="ab-update" class="muted small">&nbsp;</p>
+        </div>
+        <button id="ab-check" class="btn-small">Rechercher une mise à jour</button>
+      </div>
+
+      <div class="grid3">
+        <div class="card">
+          <span class="eyebrow">Modpack</span>
+          <div class="about-list">
+          <div><span>Version</span><b id="ab-pack">—</b></div>
+          <div><span>État</span><b id="ab-packstate">—</b></div>
+          <div><span>Fichiers</span><b id="ab-files">—</b></div>
+          </div>
+        </div>
+        <div class="card">
+          <span class="eyebrow">Jeu</span>
+          <div class="about-list">
+          <div><span>Minecraft</span><b id="ab-mc">—</b></div>
+          <div><span>Forge</span><b id="ab-forge">—</b></div>
+          <div><span>Java</span><b id="ab-java">—</b></div>
+          <div><span>Serveur</span><b id="ab-server">—</b></div>
+          </div>
+        </div>
+        <div class="card">
+          <span class="eyebrow">Ton PC</span>
+          <div class="about-list">
+          <div><span>Système</span><b id="ab-os">—</b></div>
+          <div><span>RAM totale</span><b id="ab-ramtotal">—</b></div>
+          <div><span>RAM pour le jeu</span><b id="ab-ram">—</b></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card about-links">
+        <button id="ab-site" class="btn-small">Site de Moroland</button>
+        <button id="ab-source" class="btn-small">Code source</button>
+        <p class="muted small">Logiciel libre (licence MIT). Non affilié à Mojang ni à Microsoft.</p>
       </div>
     </section>
   </main>

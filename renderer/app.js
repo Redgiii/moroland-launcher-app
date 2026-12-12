@@ -101,11 +101,10 @@ function renderManifest(m) {
   if (!m) return;
   manifest = m;
   $('pmc').textContent = m.minecraft; $('pforge').textContent = m.forge; $('pcount').textContent = m.fileCount;
-  $('tbpack').textContent = m.version;
   $('news').textContent = m.news || 'Aucune actualité pour le moment.';
   if (m.server) $('srvhost').textContent = m.server.host + (m.server.port && m.server.port !== 25565 ? ':' + m.server.port : '');
-  badge('Pack ' + m.version, 'ok');
-  renderMods(); renderButton();
+  packBadge();
+  renderMods(); renderButton(); renderAbout();
 }
 
 // La barre n'apparaît que pendant une installation / préparation, puis disparaît.
@@ -122,7 +121,7 @@ window.api.onState((s) => {
   state = s; renderButton();
   if (s === 'preparing') showProgress(); else hideProgress(s === 'running' ? 1500 : 0);
 });
-window.api.onSynced((v) => { badge('Pack ' + v + ' à jour', 'ok'); hideProgress(1500); });
+window.api.onSynced((v) => { installed = v; packBadge(); renderAbout(); hideProgress(1500); });
 window.api.onOffline(() => badge('Hors ligne', 'off'));
 window.api.onUpdatePending((v) => {
   const b = $('banner'); b.textContent = 'Nouvelle version ' + v + ' disponible : relance le jeu pour l\'appliquer.';
@@ -130,7 +129,7 @@ window.api.onUpdatePending((v) => {
 });
 window.api.onClosed((c) => log('Jeu fermé (code ' + c + ')'));
 // Mise à jour du launcher lui-même : téléchargée en arrière-plan, installée seulement quand le joueur clique.
-window.api.onLauncherUpdate((u) => { launcherUpdate = u || null; renderButton(); });
+window.api.onLauncherUpdate((u) => { launcherUpdate = u || null; renderButton(); renderAbout(); });
 window.api.onProgress(({ label, pct, eta }) => {
   if (label) showProgress(); else if (state !== 'preparing') hideProgress();
   $('barfill').parentElement.classList.toggle('indeterminate', pct == null && !!label);
@@ -483,12 +482,54 @@ $('sk-download').onclick = () => {
   const a = document.createElement('a'); a.href = sk.currentImg; a.download = 'skin.png'; a.click();
 };
 
+/* ---------- à propos ---------- */
+let about = null, installed = null;
+const packState = () => !installed ? 'Pas encore installé' : installed === manifest.version ? 'À jour' : 'Mise à jour disponible';
+function packBadge() {
+  const s = packState();
+  badge(s === 'À jour' ? 'Pack à jour' : s === 'Pas encore installé' ? 'Pack à installer' : s, s === 'À jour' ? 'ok' : 'warn');
+}
+function renderAbout() {
+  if (!about) return;
+  const set = (id, v) => { $(id).textContent = v || '—'; };
+  set('ab-version', about.version);
+  set('ab-update', launcherUpdate ? 'Nouvelle version ' + launcherUpdate.version + ' : bouton sur la page d\'accueil.' : 'Version installée sur ce PC.');
+  if (manifest) {
+    set('ab-pack', manifest.version); set('ab-packstate', packState()); set('ab-files', String(manifest.fileCount));
+    set('ab-mc', manifest.minecraft); set('ab-forge', manifest.forge);
+    set('ab-server', $('srvhost').textContent);
+  }
+  set('ab-java', '21'); set('ab-os', about.os);
+  set('ab-ramtotal', ram.totalGB + ' Go');
+  const go = (v) => v.toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' Go';
+  set('ab-ram', ram.auto ? go(ram.recGB) + ' (auto)' : go(ram.gb));
+}
+document.querySelector('.nav[data-page="about"]').addEventListener('click', renderAbout);
+$('ab-site').onclick = () => site && window.api.openUrl(site);
+$('ab-source').onclick = () => about && window.api.openUrl(about.source);
+$('ab-copy').onclick = async () => {
+  const lines = [...document.querySelectorAll('.about-list > div')].map((r) => r.firstElementChild.textContent + ' : ' + r.lastElementChild.textContent);
+  await navigator.clipboard.writeText(['Moroland Launcher ' + about.version, ...lines].join('\n'));
+  $('ab-copy').textContent = 'Copié !';
+  setTimeout(() => { $('ab-copy').textContent = 'Copier les informations'; }, 1500);
+};
+$('ab-check').onclick = async () => {
+  $('ab-check').disabled = true; $('ab-update').textContent = 'Recherche…';
+  const r = await window.api.checkUpdate();
+  $('ab-check').disabled = false;
+  const s = r.ok ? r.data : { status: 'error' };
+  $('ab-update').textContent = s.status === 'available' ? 'Nouvelle version ' + s.version + ' : bouton sur la page d\'accueil.'
+    : s.status === 'latest' ? 'Tu as la dernière version.'
+    : s.status === 'dev' ? 'Recherche disponible seulement dans le launcher installé.'
+    : 'Recherche impossible (pas de connexion ?).';
+};
+
 /* ---------- démarrage ---------- */
 (async () => {
   const r = await window.api.init();
   if (!r.ok) { showScreen('login'); $('loginerr').textContent = 'Erreur de démarrage : ' + r.error; $('loginerr').classList.remove('hidden'); return; }
   const d = r.data;
-  site = d.site; $('tbver').textContent = d.version; launcherUpdate = d.launcherUpdate || null; // mise à jour déjà détectée avant l'ouverture de l'interface
+  site = d.site; about = d.about; about.version = d.version; installed = d.installed; launcherUpdate = d.launcherUpdate || null; // mise à jour déjà détectée avant l'ouverture de l'interface
   document.title = d.name; $('tbname').textContent = d.name; $('loginname').textContent = d.name;
   if (!site) $('btn-site').classList.add('hidden');
   Object.assign(ram, {

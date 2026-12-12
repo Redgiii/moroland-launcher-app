@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, nativeImage, safeStorage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const fsp = fs.promises;
@@ -6,7 +6,6 @@ const crypto = require('crypto');
 const https = require('https');
 const { Client } = require('minecraft-launcher-core');
 const { Auth } = require('msmc');
-const extract = require('extract-zip');
 
 const config = JSON.parse(fs.readFileSync(path.join(__dirname, 'launcher.config.json'), 'utf8'));
 
@@ -28,12 +27,27 @@ const send = (ch, data) => win && !win.isDestroyed() && win.webContents.send(ch,
 const log = (m) => { console.log(m); send('log', m); };
 
 /* ---------- état persistant (token de connexion, réglages) ---------- */
-function loadState() {
+// Le jeton de connexion est chiffré avec la protection Windows (safeStorage) : il n'est jamais écrit en clair.
+function readStateFile() {
   try { return JSON.parse(fs.readFileSync(stateFile(), 'utf8')); } catch { return {}; }
 }
+function loadState() {
+  const s = readStateFile();
+  // un champ « refresh » en clair vient d'une ancienne version, plus récente que la copie chiffrée : il a priorité
+  if (s.refreshEnc && s.refresh === undefined) {
+    try { s.refresh = safeStorage.decryptString(Buffer.from(s.refreshEnc, 'base64')); } catch {}
+  }
+  return s;
+}
 function saveState(patch) {
+  const s = { ...readStateFile(), ...patch };
+  if ('refresh' in patch) delete s.refreshEnc;
+  if (s.refresh && safeStorage.isEncryptionAvailable()) { // couvre aussi un ancien jeton en clair
+    s.refreshEnc = safeStorage.encryptString(s.refresh).toString('base64');
+    delete s.refresh;
+  }
   fs.mkdirSync(root(), { recursive: true });
-  fs.writeFileSync(stateFile(), JSON.stringify({ ...loadState(), ...patch }, null, 2));
+  fs.writeFileSync(stateFile(), JSON.stringify(s, null, 2));
 }
 
 /* ---------- HTTP ---------- */
@@ -74,10 +88,53 @@ async function download(url, dest, onProgress) {
   await fsp.rename(tmp, dest);
 }
 
-function sha1(file) {
+function hashFile(file, algo) {
   return new Promise((ok, ko) => {
-    const h = crypto.createHash('sha1');
+    const h = crypto.createHash(algo);
     fs.createReadStream(file).on('data', (d) => h.update(d)).on('end', () => ok(h.digest('hex'))).on('error', ko);
+  });
+}
+const sha1 = (file) => hashFile(file, 'sha1');
+
+async function fetchText(url) {
+  const res = await httpGet(url);
+  if (res.statusCode !== 200) { res.resume(); throw new Error('HTTP ' + res.statusCode + ' sur ' + url); }
+  const chunks = [];
+  for await (const c of res) chunks.push(c);
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+// Télécharge puis compare à l'empreinte publiée par la source officielle ; un fichier différent est supprimé.
+async function downloadVerified(url, dest, algo, expected, onProgress) {
+  await download(url, dest, onProgress);
+  if ((await hashFile(dest, algo)) !== String(expected).trim().toLowerCase()) {
+    await fsp.rm(dest, { force: true });
+    throw new Error('Fichier corrompu ou modifié (empreinte incorrecte) : ' + path.basename(dest));
+  }
+}
+
+// Extraction d'un zip : fichiers et dossiers seulement (pas de liens symboliques), rien hors du dossier cible.
+function extractZip(file, dir) {
+  const yauzl = require('yauzl');
+  return new Promise((ok, ko) => {
+    yauzl.open(file, { lazyEntries: true }, (err, zip) => {
+      if (err) return ko(err);
+      zip.on('error', ko).on('end', ok);
+      zip.on('entry', async (entry) => {
+        try {
+          const full = path.join(dir, entry.fileName);
+          if (!full.startsWith(dir + path.sep)) throw new Error('Chemin invalide dans l’archive : ' + entry.fileName);
+          if (entry.fileName.endsWith('/')) await fsp.mkdir(full, { recursive: true });
+          else if (((entry.externalFileAttributes >>> 16) & 0o170000) !== 0o120000) {
+            await fsp.mkdir(path.dirname(full), { recursive: true });
+            const input = await new Promise((res, rej) => zip.openReadStream(entry, (e, s) => (e ? rej(e) : res(s))));
+            await require('stream/promises').pipeline(input, fs.createWriteStream(full));
+          }
+          zip.readEntry();
+        } catch (e) { zip.close(); ko(e); }
+      });
+      zip.readEntry();
+    });
   });
 }
 
@@ -90,12 +147,14 @@ async function ensureJava() {
   if (fs.existsSync(bin)) return bin;
   if (process.platform !== 'win32') return 'java'; // Mac/Linux : Java 21 système requis
   const zip = path.join(runtimeDir(), 'java21.zip');
-  await download('https://api.adoptium.net/v3/binary/latest/21/ga/windows/x64/jre/hotspot/normal/eclipse', zip,
+  const { data } = await fetchJson('https://api.adoptium.net/v3/assets/latest/21/hotspot?architecture=x64&image_type=jre&os=windows&vendor=eclipse');
+  const pkg = data[0].binary.package;
+  await downloadVerified(pkg.link, zip, 'sha256', pkg.checksum,
     (g, t) => tracker.set('java', g, 'Téléchargement de Java', t));
   tracker.setLabel('Installation de Java…');
   const tmpDir = path.join(runtimeDir(), 'java21-tmp');
   await fsp.rm(tmpDir, { recursive: true, force: true });
-  await extract(zip, { dir: tmpDir });
+  await extractZip(zip, tmpDir);
   const inner = (await fsp.readdir(tmpDir))[0];
   await fsp.rm(path.join(runtimeDir(), 'java21'), { recursive: true, force: true });
   await fsp.rename(path.join(tmpDir, inner), path.join(runtimeDir(), 'java21'));
@@ -320,7 +379,8 @@ async function ensureForgeInstaller() {
   const file = forgeFile();
   if (!fs.existsSync(file)) {
     const url = `https://maven.minecraftforge.net/net/minecraftforge/forge/${manifest.minecraft}-${manifest.forge}/forge-${manifest.minecraft}-${manifest.forge}-installer.jar`;
-    await download(url, file, (g, t) => tracker.set('forge', g, 'Téléchargement de Forge', t));
+    const expected = await fetchText(url + '.sha1');
+    await downloadVerified(url, file, 'sha1', expected, (g, t) => tracker.set('forge', g, 'Téléchargement de Forge', t));
   }
   return file;
 }
@@ -810,7 +870,8 @@ ipcMain.handle('init', wrap(async () => {
            autoJoin: st.autoJoin !== false,
            res: { enabled: !!st.resEnabled, w: st.resW || 1280, h: st.resH || 720, fullscreen: !!st.resFullscreen },
            jvm: { enabled: !!st.jvmEnabled, args: st.jvmArgs || '' },
-           links: config.links || {}, site: config.site || '' };
+           links: config.links || {}, site: config.site || '',
+           about: { os: `${require('os').version()} (${require('os').release()})`, source: config.source || '' } };
 }));
 ipcMain.handle('server-status', wrap(serverStatus));
 ipcMain.handle('mods-info', wrap(modsInfo));
@@ -836,7 +897,7 @@ ipcMain.handle('skin-fav-remove', wrap(async (_e, id) => {
 }));
 ipcMain.handle('open-url', wrap(async (_e, url) => {
   // seuls les liens https vers le site/Discord déclarés dans launcher.config.json sont autorisés
-  const allowed = [config.site, ...Object.values(config.links || {})].filter(Boolean);
+  const allowed = [config.site, config.source, ...Object.values(config.links || {})].filter(Boolean);
   if (!allowed.includes(url)) throw new Error('Lien non autorisé');
   await shell.openExternal(url);
 }));
@@ -871,6 +932,12 @@ ipcMain.handle('open-folder', wrap(async () => { fs.mkdirSync(gameDir(), { recur
 // Le bouton « METTRE À JOUR LE LAUNCHER » apparaît dès qu'une nouvelle version est détectée (au démarrage, sans attendre) ;
 // le téléchargement ne commence qu'au clic du joueur, puis le launcher redémarre tout seul. Jamais pendant une partie.
 let updateInfo = null; // { state: 'available' | 'downloading' | 'ready', version, pct } — gardé ici pour l'interface qui s'ouvre après
+let checkForUpdate = null; // défini seulement dans l'application installée
+ipcMain.handle('launcher-update-check', wrap(async () => {
+  if (!checkForUpdate) return { status: 'dev' };
+  if (!updateInfo) await checkForUpdate();
+  return updateInfo ? { status: 'available', version: updateInfo.version } : { status: 'latest' };
+}));
 const pushUpdate = (u) => { updateInfo = u; send('launcher-update', u); };
 function setupAutoUpdate() {
   if (!app.isPackaged || !config.updateUrl) return; // seulement dans l'application installée
@@ -884,6 +951,7 @@ function setupAutoUpdate() {
   autoUpdater.on('download-progress', (p) => pushUpdate({ state: 'downloading', version: updateInfo && updateInfo.version, pct: Math.round(p.percent) }));
   autoUpdater.on('update-downloaded', (i) => { pushUpdate({ state: 'ready', version: i.version }); setImmediate(() => autoUpdater.quitAndInstall(false, true)); });
   autoUpdater.on('error', () => { if (updateInfo && updateInfo.state === 'downloading') pushUpdate({ state: 'available', version: updateInfo.version }); }); // échec : le joueur peut réessayer
+  checkForUpdate = () => autoUpdater.checkForUpdates();
   const check = () => { if (!updateInfo || updateInfo.state === 'available') autoUpdater.checkForUpdates().catch(() => {}); };
   setTimeout(check, 1500);
   setInterval(check, 30 * 60 * 1000);
