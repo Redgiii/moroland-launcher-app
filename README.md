@@ -23,9 +23,15 @@ Publier une mise à jour du pack : `npm run manifest -- <dossier-pack> <url-pack
 - Le jeton de connexion reste sur le PC du joueur (`%APPDATA%\.moroland`).
 - Connexions réseau : Microsoft / Xbox / Minecraft (connexion et skins), GitHub (modpack et mises à jour), sources officielles de Java, Forge et Minecraft, et le serveur Moroland.
 
-## Signature du code (code signing policy)
-Signature prévue via SignPath Foundation (demande non encore acceptée). Les installateurs actuels ne sont pas signés.
-Mainteneur et validation des signatures : [@Redgiii](https://github.com/Redgiii).
+## Téléchargement
+Installateur Windows : [dernière version](https://github.com/Redgiii/moroland-pack/releases/tag/launcher). Désinstallation depuis les « Applications installées » de Windows.
+
+## Code signing policy
+La signature via SignPath Foundation n'est pas encore demandée ni acceptée : les installateurs actuels ne sont **pas signés**.
+Après acceptation : *Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).*
+
+- Auteur, relecteur et approbateur des signatures : [@Redgiii](https://github.com/Redgiii).
+- Privacy : this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. See « Confidentialité » above for the services it contacts.
 
 ## Licence
 Code sous licence [MIT](LICENSE). Composants tiers : [skinview3d](https://github.com/bs-community/skinview3d) (MIT), police [Outfit](https://github.com/Outfitio/Outfit-Fonts) (SIL OFL 1.1).
