@@ -690,9 +690,7 @@ async function serverStatus() {
   const util = require('minecraft-server-util');
   try {
     const r = await util.status(manifest.server.host, manifest.server.port || 25565, { timeout: 4000 });
-    // seuls de vrais pseudos sont gardés : certains serveurs mettent du texte libre dans cette liste
-    const names = (r.players.sample || []).map((p) => p.name).filter((n) => /^\w{2,16}$/.test(n)).slice(0, 12);
-    return { online: true, players: r.players.online, max: r.players.max, ping: Math.round(r.roundTripLatency), names, host: manifest.server.host };
+    return { online: true, players: r.players.online, max: r.players.max, ping: Math.round(r.roundTripLatency), host: manifest.server.host };
   } catch { return { online: false, host: manifest.server.host }; }
 }
 

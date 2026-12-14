@@ -36,11 +36,7 @@
 
 <!-- ============ APPLICATION ============ -->
 <div id="app" class="screen hidden">
-  <!-- fond animé discret -->
-  <div id="fx" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <nav id="sidebar">
-    <img src="logo.png" alt="" class="nav-logo">
-    <div class="nav-sep"></div>
     <button class="nav active" data-page="home" title="Accueil">
       <svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
     </button>
@@ -71,11 +67,15 @@
 
       <div class="hero card">
         <div class="hero-bg"></div>
+        <button id="mascot" class="mascot" type="button" aria-label="Le Warden"><img src="assets/warden.webp" alt=""><span id="bubble" class="bubble hidden" role="status">Une grande aventure t'attend&nbsp;!</span></button>
         <div class="hero-inner">
-          <span class="eyebrow">Modpack</span>
           <h3 class="hero-title">Moroland S2</h3>
-          <p class="muted">Minecraft <b id="pmc">—</b> · Forge <b id="pforge">—</b> · <b id="pcount">0</b> mods &amp; fichiers</p>
-          <p class="muted">Temps de jeu : <b id="playtime">—</b></p>
+          <ul class="facts">
+            <li><i class="f-mc"></i><span>Minecraft<b id="pmc">—</b></span></li>
+            <li><i class="f-forge"></i><span>Forge<b id="pforge">—</b></span></li>
+            <li><i class="f-mods"></i><span>Mods<b id="pcount">—</b></span></li>
+            <li><i class="f-time"></i><span>Temps de jeu<b id="playtime">—</b></span></li>
+          </ul>
           <div id="banner" class="banner hidden"></div>
           <button id="play" class="btn-play" disabled>JOUER</button>
           <div id="progress" class="progress hidden">
@@ -83,25 +83,6 @@
             <p id="barlabel" class="muted small">&nbsp;</p>
           </div>
         </div>
-      </div>
-
-      <div class="card server">
-        <div class="srv-main">
-          <span class="eyebrow">Serveur</span>
-          <h4 id="srvhost">—</h4>
-          <p class="muted"><i class="dot" id="srvdot2"></i><span id="srvtext">Vérification…</span></p>
-          <button id="copyip" class="btn-small">Copier l'adresse</button>
-        </div>
-        <div class="srv-stat">
-          <b id="srvcount">—</b>
-          <span class="muted small">joueurs en ligne</span>
-          <div class="bar srv-bar"><div id="srvfill"></div></div>
-        </div>
-        <div class="srv-stat srv-ping" id="srvpingbox">
-          <span class="signal" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
-          <div><b id="srvping">—</b><span class="muted small">ping</span></div>
-        </div>
-        <div id="srvnames" class="srv-names hidden"></div>
       </div>
 
       <section class="news-block">
@@ -128,6 +109,7 @@
 
     <!-- Skins -->
     <section id="page-skins" class="page hidden">
+      <div class="sk-loader" role="status"><i></i><p>Chargement de ton skin…</p></div>
       <header class="page-head">
         <h2 class="page-title spaced">SKINS</h2>
         <span id="skinmsg" class="small muted"></span>
@@ -322,8 +304,13 @@
 
 <!-- Menu du compte -->
 <div id="accountmenu" class="popover hidden">
-  <p class="muted small">Connecté en tant que</p>
-  <b id="accountname"></b>
+  <div class="acc-head">
+    <span class="acc-face"><span id="accletter"></span><canvas id="accface" width="8" height="8"></canvas></span>
+    <div class="acc-id">
+      <b id="accountname"></b>
+      <span class="acc-type"><i class="dot on"></i>Compte Microsoft</span>
+    </div>
+  </div>
   <button id="logout" class="btn-small danger">Se déconnecter</button>
 </div>
 

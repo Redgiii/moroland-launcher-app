@@ -67,7 +67,16 @@ $('btn-login').onclick = async () => {
   setUser(r.data);
 };
 $('btn-site').onclick = () => site && window.api.openUrl(site);
-$('avatar').onclick = (e) => { e.stopPropagation(); $('accountmenu').classList.toggle('hidden'); };
+$('avatar').onclick = (e) => {
+  e.stopPropagation();
+  // même visage que le bouton du compte (ou l'initiale si le skin n'est pas chargé)
+  const head = $('avatarhead'), face = $('accface'), g = face.getContext('2d');
+  const hasHead = !head.classList.contains('hidden');
+  face.classList.toggle('hidden', !hasHead); $('accletter').classList.toggle('hidden', hasHead);
+  g.clearRect(0, 0, 8, 8); if (hasHead) g.drawImage(head, 0, 0);
+  $('accletter').textContent = $('avatarletter').textContent;
+  $('accountmenu').classList.toggle('hidden');
+};
 document.addEventListener('click', (e) => { if (!$('accountmenu').contains(e.target)) $('accountmenu').classList.add('hidden'); });
 $('logout').onclick = async () => { await window.api.logout(); $('accountmenu').classList.add('hidden'); sk.loaded = false; showPage('home'); setUser(null); };
 
@@ -100,8 +109,7 @@ $('play').onclick = async () => {
 function renderManifest(m) {
   if (!m) return;
   manifest = m;
-  $('pmc').textContent = m.minecraft; $('pforge').textContent = m.forge; $('pcount').textContent = m.fileCount;
-  if (m.server) $('srvhost').textContent = m.server.host + (m.server.port && m.server.port !== 25565 ? ':' + m.server.port : '');
+  $('pmc').textContent = m.minecraft; $('pforge').textContent = m.forge; $('pcount').textContent = (m.mods || []).length;
   packBadge();
   renderMods(); renderButton(); renderAbout();
 }
@@ -118,7 +126,6 @@ window.api.onLog(log);
 window.api.onManifest(renderManifest);
 window.api.onState((s) => {
   state = s; renderButton();
-  $('fx').classList.toggle('paused', s === 'running'); // rien à animer pendant que le jeu tourne
   if (s === 'preparing') showProgress(); else hideProgress(s === 'running' ? 1500 : 0);
 });
 window.api.onSynced((v) => { installed = v; packBadge(); renderAbout(); hideProgress(1500); });
@@ -145,20 +152,9 @@ window.api.onProgress(({ label, pct, eta }) => {
 async function refreshServer() {
   const r = await window.api.serverStatus();
   const s = r.ok ? r.data : { online: false };
-  for (const id of ['srvdot', 'srvdot2']) $(id).className = 'dot ' + (s.online ? 'on' : 'off');
+  $('srvdot').className = 'dot ' + (s.online ? 'on' : 'off');
   const ping = s.online && s.ping >= 0 ? s.ping : null;
   $('tbplayers').textContent = s.online ? s.players + ' en ligne' + (ping == null ? '' : ' · ' + ping + ' ms') : 'Serveur hors ligne';
-  $('srvtext').textContent = s.online ? 'En ligne' : 'Hors ligne ou injoignable';
-  $('srvcount').textContent = s.online ? s.players + ' / ' + s.max : '—';
-  $('srvfill').style.width = s.online && s.max ? Math.min(100, s.players / s.max * 100) + '%' : '0';
-  $('srvping').textContent = ping == null ? '—' : ping + ' ms';
-  const bars = ping == null ? 0 : ping < 60 ? 5 : ping < 100 ? 4 : ping < 150 ? 3 : ping < 250 ? 2 : 1;
-  document.querySelectorAll('.signal i').forEach((b, i) => b.classList.toggle('on', i < bars));
-  $('srvpingbox').classList.toggle('slow', bars > 0 && bars < 3);
-  const names = (s.online && s.names) || [];
-  $('srvnames').textContent = '';
-  for (const n of names) { const chip = document.createElement('span'); chip.textContent = n; $('srvnames').appendChild(chip); }
-  $('srvnames').classList.toggle('hidden', !names.length);
 }
 setInterval(refreshServer, 30000);
 
@@ -216,12 +212,14 @@ async function refreshNews() {
   newsSeen = seen; newsItems = r.data; renderNews();
 }
 setInterval(refreshNews, 5 * 60 * 1000);
-$('copyip').onclick = async () => {
-  try { await navigator.clipboard.writeText($('srvhost').textContent); $('copyip').textContent = 'Adresse copiée ✓'; }
-  catch { $('copyip').textContent = 'Copie impossible'; }
-  setTimeout(() => { $('copyip').textContent = 'Copier l\'adresse'; }, 1800);
-};
 
+// petit secret : le Warden parle quand on clique dessus, la bulle repart toute seule
+let bubbleTimer = null;
+$('mascot').onclick = () => {
+  clearTimeout(bubbleTimer);
+  const hidden = $('bubble').classList.toggle('hidden');
+  if (!hidden) bubbleTimer = setTimeout(() => $('bubble').classList.add('hidden'), 4000);
+};
 /* ---------- mods ---------- */
 function splitModName(file) {
   const base = file.replace(/\.jar$/i, '');
@@ -395,11 +393,15 @@ async function onSkinsOpen() {
   ensureViewer();
   if (sk.viewer) sk.viewer.renderPaused = false;
   if (sk.loaded) return;
-  skinMsg('Chargement…');
-  const [p, f] = await Promise.all([window.api.skinProfile(), window.api.skinFavs()]);
-  if (!p.ok) { skinMsg(p.error, 'bad'); return; }
-  sk.profile = p.data; sk.favs = f.ok ? f.data : []; sk.loaded = true;
-  await renderSkinProfile(); renderCapes(); renderFavs(); skinMsg('');
+  skinMsg('');
+  $('page-skins').classList.add('loading');
+  try {
+    const [p, f] = await Promise.all([window.api.skinProfile(), window.api.skinFavs()]);
+    if (!p.ok) { skinMsg(p.error, 'bad'); return; }
+    sk.profile = p.data; sk.favs = f.ok ? f.data : []; sk.loaded = true;
+    await renderSkinProfile(); renderCapes(); renderFavs();
+    await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))); // le personnage 3D est dessiné avant qu'on montre la page
+  } finally { $('page-skins').classList.remove('loading'); }
 }
 async function renderSkinProfile() {
   const s = sk.profile.skin, cape = sk.profile.capes.find((c) => c.active);
@@ -575,7 +577,8 @@ function renderAbout() {
   if (manifest) {
     set('ab-pack', manifest.version); set('ab-packstate', packState()); set('ab-files', String(manifest.fileCount));
     set('ab-mc', manifest.minecraft); set('ab-forge', manifest.forge);
-    set('ab-server', $('srvhost').textContent);
+    const s = manifest.server;
+    set('ab-server', s && s.host + (s.port && s.port !== 25565 ? ':' + s.port : ''));
   }
   set('ab-java', '21'); set('ab-os', about.os);
   set('ab-ramtotal', ram.totalGB + ' Go');
