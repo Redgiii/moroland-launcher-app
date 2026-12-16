@@ -10,5 +10,6 @@
               },
     "source":  "https://github.com/Redgiii/moroland-launcher-app",
     "discordClientId": "1581250698421731331",
+    "azure":  { "clientId": "1e7ba766-7717-4ece-974a-38bda7283afa" },
     "updateUrl":  "https://github.com/Redgiii/moroland-pack/releases/download/launcher"
 }
