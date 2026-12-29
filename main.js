@@ -3,9 +3,12 @@ const path = require('path');
 const fs = require('fs');
 const fsp = fs.promises;
 const crypto = require('crypto');
-const https = require('https');
+const https = require('https'); // API Minecraft (skins)
 const { Client } = require('minecraft-launcher-core');
 const { Auth } = require('msmc');
+const packSync = require('./pack-sync');
+const mcVerify = require('./mc-verify');
+const { httpGet, download, rename, friendlyError } = require('./net');
 
 const config = JSON.parse(fs.readFileSync(path.join(__dirname, 'launcher.config.json'), 'utf8'));
 
@@ -13,8 +16,10 @@ let win;
 let gameRunning = false;
 let inGame = false; // Minecraft est réellement lancé (statut Discord)
 let syncing = false;
+let closedWhilePlaying = false;
 let manifest = null;
 let manifestEtag = null;
+let offline = false;
 let mcAuth = null; // objet auth MCLC
 let pollTimer = null;
 
@@ -32,6 +37,45 @@ function importExeSettings() {
   } catch {} // pas de version .exe sur ce PC
 }
 const gameDir = () => path.join(root(), 'game');
+// Version Store, premier lancement du jeu : recopie le dossier de la version .exe (touches, cartes, pack)
+// et les skins favoris. Rien n'est jamais supprimé : l'ancien dossier du Store, s'il y en a un, est renommé.
+let importing = null; // « Jouer » et « Réparer » ne doivent pas copier en même temps
+const importExeGame = () => importing || (importing = copyExeGame().finally(() => { importing = null; }));
+async function copyExeGame() {
+  if (!process.windowsStore) return;
+  const dst = gameDir(), tmp = path.join(root(), 'game-import');
+  let backup = path.join(root(), 'game-avant-import');
+  // coupure entre les deux renommages : on remet le dossier Store (rmdir n'enlève qu'un dossier vide)
+  if (fs.existsSync(backup) && !fs.existsSync(path.join(dst, 'mods'))) {
+    await fsp.rmdir(dst).catch(() => {});
+    if (!fs.existsSync(dst)) await rename(backup, dst);
+  }
+  const st = loadState();
+  if (st.imported || st.installedVersion) return;
+  const old = path.join(app.getPath('appData'), '.' + slug(config.name));
+  if (!fs.existsSync(path.join(old, 'game'))) return;
+  send('progress', { label: 'Reprise de tes fichiers de la version .exe…', pct: null, eta: null });
+  // les dossiers redirigés (liens) ne sont pas copiés
+  const keep = { recursive: true, preserveTimestamps: true, force: false, filter: (src) => !fs.lstatSync(src).isSymbolicLink() };
+  try {
+    await fsp.rm(tmp, { recursive: true, force: true });
+    await fsp.cp(path.join(old, 'game'), tmp, keep);
+    if (fs.existsSync(dst)) await fsp.cp(dst, tmp, { ...keep, force: true });
+    for (const name of ['skins', 'hashcache.json']) { // avant la bascule
+      if (fs.existsSync(path.join(old, name))) await fsp.cp(path.join(old, name), path.join(root(), name), keep);
+    }
+    const had = fs.existsSync(dst);
+    if (had) {
+      if (fs.existsSync(backup)) backup += '-' + Date.now();
+      await rename(dst, backup); // échoue en bloc si un fichier est ouvert : rien n'est perdu
+    }
+    try { await rename(tmp, dst); } catch (e) { if (had) await rename(backup, dst); throw e; }
+    saveState({ imported: true });
+  } catch (e) {
+    await fsp.rm(tmp, { recursive: true, force: true }).catch(() => {});
+    throw e;
+  }
+}
 const runtimeDir = () => path.join(root(), 'runtime');
 const stateFile = () => path.join(root(), 'state.json');
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -64,20 +108,6 @@ function saveState(patch) {
 }
 
 /* ---------- HTTP ---------- */
-// connexions réutilisées : évite une nouvelle négociation TLS pour chacun des centaines de petits fichiers
-const httpsAgent = new https.Agent({ keepAlive: true, maxSockets: 16 });
-function httpGet(url, { headers = {}, redirects = 5 } = {}) {
-  return new Promise((resolve, reject) => {
-    https.get(url, { agent: httpsAgent, headers: { 'User-Agent': 'MonLauncher', ...headers } }, (res) => {
-      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && redirects > 0) {
-        res.resume();
-        return resolve(httpGet(new URL(res.headers.location, url).href, { headers, redirects: redirects - 1 }));
-      }
-      resolve(res);
-    }).on('error', reject);
-  });
-}
-
 async function fetchJson(url, etag) {
   const bust = url + (url.includes('?') ? '&' : '?') + 't=' + Date.now(); // évite le cache CDN
   const res = await httpGet(bust, { headers: etag ? { 'If-None-Match': etag } : {} });
@@ -86,19 +116,6 @@ async function fetchJson(url, etag) {
   const chunks = [];
   for await (const c of res) chunks.push(c);
   return { data: JSON.parse(Buffer.concat(chunks).toString('utf8')), etag: res.headers.etag };
-}
-
-async function download(url, dest, onProgress) {
-  await fsp.mkdir(path.dirname(dest), { recursive: true });
-  const tmp = dest + '.part';
-  const res = await httpGet(url);
-  if (res.statusCode !== 200) { res.resume(); throw new Error('HTTP ' + res.statusCode + ' : ' + url); }
-  const total = Number(res.headers['content-length'] || 0);
-  let got = 0;
-  const out = fs.createWriteStream(tmp);
-  res.on('data', (c) => { got += c.length; onProgress && onProgress(got, total); });
-  await new Promise((ok, ko) => { res.pipe(out); out.on('finish', ok); out.on('error', ko); res.on('error', ko); });
-  await fsp.rename(tmp, dest);
 }
 
 function hashFile(file, algo) {
@@ -170,24 +187,32 @@ async function ensureJava() {
   await extractZip(zip, tmpDir);
   const inner = (await fsp.readdir(tmpDir))[0];
   await fsp.rm(path.join(runtimeDir(), 'java21'), { recursive: true, force: true });
-  await fsp.rename(path.join(tmpDir, inner), path.join(runtimeDir(), 'java21'));
+  await rename(path.join(tmpDir, inner), path.join(runtimeDir(), 'java21'));
   await fsp.rm(tmpDir, { recursive: true, force: true });
   await fsp.rm(zip, { force: true });
   return bin;
 }
 
 /* ---------- Manifeste & synchronisation ---------- */
+const savedManifest = () => path.join(root(), 'manifest.json');
 async function checkManifest() {
   try {
     const r = await fetchJson(config.manifestUrl, manifestEtag);
+    if (offline) { offline = false; if (r.notModified) send('manifest', publicManifest()); }
     if (r.notModified) return false;
     const changed = !manifest || r.data.version !== manifest.version;
     manifest = r.data;
     manifestEtag = r.etag || null;
+    try { fs.mkdirSync(root(), { recursive: true }); fs.writeFileSync(savedManifest(), JSON.stringify(manifest)); } catch {}
     send('manifest', publicManifest());
     if (changed) log('Pack ' + manifest.version + ' disponible');
     return changed;
   } catch (e) {
+    offline = true;
+    // hébergement du pack injoignable : on garde la dernière version connue pour pouvoir jouer
+    if (!manifest && loadState().installedVersion) {
+      try { manifest = JSON.parse(fs.readFileSync(savedManifest(), 'utf8')); send('manifest', publicManifest()); } catch {}
+    }
     send('offline', e.message);
     return false;
   }
@@ -197,20 +222,6 @@ const publicManifest = () => manifest && ({
   news: manifest.news || '', server: manifest.server || null, fileCount: (manifest.files || []).length,
   mods: (manifest.files || []).filter((f) => /^mods\/[^/]+\.jar$/i.test(f.path)).map((f) => ({ file: path.basename(f.path), size: f.size || 0 }))
 });
-
-// Dossiers gérés : les fichiers qui n'y figurent pas dans le manifeste sont supprimés.
-const MANAGED = ['mods', 'config', 'resourcepacks', 'shaderpacks', 'kubejs', 'defaultconfigs'];
-
-async function walk(dir) {
-  const out = [];
-  let entries = [];
-  try { entries = await fsp.readdir(dir, { withFileTypes: true }); } catch { return out; }
-  for (const e of entries) {
-    const p = path.join(dir, e.name);
-    if (e.isDirectory()) out.push(...await walk(p)); else out.push(p);
-  }
-  return out;
-}
 
 /* Exécute fn sur chaque élément avec au plus `limit` tâches en parallèle ; s'arrête à la première erreur. */
 async function pool(items, limit, fn, onEach) {
@@ -282,57 +293,39 @@ async function syncFiles() {
 }
 
 // 1re étape : supprime les fichiers obsolètes et détermine ce qu'il faut télécharger.
-async function planSync() {
+async function planSync({ restore = false } = {}) {
   syncing = true;
   try {
     send('progress', { label: 'Vérification des fichiers…', pct: null, eta: null });
-    const files = manifest.files || [];
-    const wanted = new Map(files.map((f) => [path.normalize(f.path), f]));
+    const m = manifest; // un nouveau pack peut être publié pendant la synchro
+    const files = m.files || [];
     const safe = (rel) => {
       const full = path.join(gameDir(), rel);
       if (!full.startsWith(gameDir() + path.sep)) throw new Error('Chemin invalide : ' + rel);
       return full;
     };
 
-    // 1. suppression des fichiers obsolètes dans les dossiers gérés
-    let removed = 0;
-    for (const d of MANAGED) {
-      for (const file of await walk(path.join(gameDir(), d))) {
-        const rel = path.normalize(path.relative(gameDir(), file));
-        const entry = wanted.get(rel);
-        if (!entry && !/\.(part)$/.test(file)) {
-          await fsp.rm(file, { force: true });
-          removed++;
-        }
-      }
-    }
+    // 1. suppression des fichiers obsolètes (les fichiers du joueur sont gardés, voir pack-sync.js)
+    const cache = loadHashCache();
+    const removed = await packSync.removeObsolete(gameDir(), files, cache);
     if (removed) log(removed + ' fichier(s) obsolète(s) supprimé(s)');
 
     // 2. téléchargement des fichiers manquants / modifiés
     // 2a. vérification rapide : un fichier dont la taille et la date n'ont pas bougé depuis la dernière
     //     vérification n'est pas relu (évite de hacher ~1 Go à chaque lancement). Le hachage se fait en parallèle.
-    const cache = loadHashCache();
     const todo = [];
     await pool(files, 8, async (f) => {
-      const full = safe(f.path);
-      let st = null;
-      try { st = await fsp.stat(full); } catch {}
-      if (st && f.preserve) return;
-      if (st) {
-        const c = cache[f.path];
-        if (c && c.size === st.size && c.mtime === st.mtimeMs && c.sha1 === f.sha1) return;
-        if ((await sha1(full)) === f.sha1) { cache[f.path] = { size: st.size, mtime: st.mtimeMs, sha1: f.sha1 }; return; }
-      }
-      todo.push(f);
+      if (await packSync.needsDownload(safe(f.path), f, cache, sha1, restore)) todo.push(f);
     });
+    for (const f of todo) if (f.path.startsWith('mods/')) cache[f.path] = cache[f.path] || {};
     saveHashCache(cache);
     todo.sort((a, b) => a.path.localeCompare(b.path));
-    return { todo, cache, bytes: todo.reduce((n, f) => n + (f.size || 0), 0) };
+    return { m, todo, cache, bytes: todo.reduce((n, f) => n + (f.size || 0), 0) };
   } catch (e) { syncing = false; throw e; }
 }
 
 // 2e étape : téléchargement parallèle (progression globale en octets, voir `tracker`).
-async function applySync({ todo, cache }) {
+async function applySync({ m, todo, cache }) {
   try {
     const safe = (rel) => {
       const full = path.join(gameDir(), rel);
@@ -349,7 +342,7 @@ async function applySync({ todo, cache }) {
       try {
         await download(f.url, full, (g) => {
           got.set(f.path, g);
-          tracker.set('pack', sizeSoFar(), 'Téléchargement ' + kindLabel(todo[Math.min(...inflight)].path));
+          if (inflight.size) tracker.set('pack', sizeSoFar(), 'Téléchargement ' + kindLabel(todo[Math.min(...inflight)].path));
         });
         if (f.sha1 && (await sha1(full)) !== f.sha1) { await fsp.rm(full, { force: true }); throw new Error('Fichier corrompu : ' + f.path); }
         const st = await fsp.stat(full);
@@ -358,9 +351,13 @@ async function applySync({ todo, cache }) {
       } finally { inflight.delete(i); }
     });
     saveHashCache(cache);
-    saveState({ installedVersion: manifest.version });
+    tracker.setLabel('Vérification des mods…');
+    const aside = await packSync.setAsideDuplicates(gameDir(), m.files || [], modIds);
+    if (modIdsCache) fs.writeFileSync(modIdsFile(), JSON.stringify(modIdsCache));
+    if (aside.length) log('Mods déjà présents dans le pack, déplacés dans « mods-doublons » : ' + aside.join(', '));
+    saveState({ installedVersion: m.version });
     tracker.finish('pack');
-    send('synced', manifest.version);
+    send('synced', m.version);
   } finally { syncing = false; }
 }
 
@@ -372,11 +369,17 @@ async function ensureServerEntry() {
   const name = manifest.server.name || config.name;
   const file = path.join(gameDir(), 'servers.dat');
   const entry = { name: { type: 'string', value: name }, ip: { type: 'string', value: ip } };
-  let parsed;
-  try { parsed = (await nbt.parse(await fsp.readFile(file))).parsed; } catch { parsed = null; }
+  let parsed = null, raw = null;
+  try { raw = await fsp.readFile(file); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  if (raw) {
+    parsed = (await nbt.parse(raw)).parsed;
+    // si on ne sait pas réécrire le fichier à l'identique (emoji dans un nom), on n'y touche pas
+    if (!nbt.writeUncompressed(parsed, 'big').equals(raw)) throw new Error('servers.dat non réécrit');
+  }
   const list = parsed && parsed.value && parsed.value.servers;
   if (list && list.value && Array.isArray(list.value.value)) {
     if (list.value.value.some((s) => s.ip && s.ip.value === ip)) return; // déjà présent
+    list.value.type = 'compound'; // une liste vide est enregistrée sans type
     list.value.value.unshift(entry);
   } else {
     parsed = nbt.comp({ servers: nbt.list(nbt.comp([{ name: nbt.string(name), ip: nbt.string(ip) }])) });
@@ -404,12 +407,31 @@ function startPolling() {
   pollTimer = setInterval(async () => {
     const changed = await checkManifest();
     // mise à jour automatique en arrière-plan tant que le jeu n'est pas lancé
-    if (changed && !gameRunning && loadState().installedVersion) {
-      try { await syncFiles(); } catch (e) { log('Erreur de synchro : ' + e.message); }
+    const installed = loadState().installedVersion;
+    if (manifest && installed && installed !== manifest.version && !gameRunning && !syncing) {
+      try { await syncFiles(); } catch (e) { log('Erreur de synchro : ' + e.message); send('progress', { label: '', pct: null, eta: null }); }
     } else if (changed && gameRunning) {
       send('update-pending', manifest.version); // appliquée au prochain lancement
     }
   }, (config.pollSeconds || 60) * 1000);
+}
+
+// Identifiants déclarés par un mod Forge (META-INF/mods.toml).
+// Le résultat est mémorisé tant que le fichier ne change pas : ouvrir 200 mods prend une dizaine de secondes.
+const modIdsFile = () => path.join(root(), 'modids.json');
+let modIdsCache = null;
+async function modIds(jar) {
+  if (!modIdsCache) { try { modIdsCache = JSON.parse(fs.readFileSync(modIdsFile(), 'utf8')); } catch { modIdsCache = {}; } }
+  const st = await fsp.stat(jar);
+  const key = path.basename(jar) + '|' + st.size + '|' + Math.round(st.mtimeMs);
+  return modIdsCache[key] || (modIdsCache[key] = await readModIds(jar));
+}
+async function readModIds(jar) {
+  const found = await zipRead(jar, (n) => n === 'META-INF/mods.toml');
+  const toml = found['META-INF/mods.toml'];
+  if (!toml) return [];
+  return String(toml).split('[[').filter((s) => s.startsWith('mods]]'))
+    .map((s) => (s.match(/^\s*modId\s*=\s*["']([^"']+)["']/m) || [])[1]).filter(Boolean);
 }
 
 /* ---------- Mémoire (RAM) ---------- */
@@ -505,28 +527,53 @@ async function explainAuthError(e) {
 async function login() {
   try {
     const authManager = makeAuth();
-    const xbox = await authManager.login(await microsoftCode(authManager));
-    const mc = await xbox.getMinecraft();
+    const code = await microsoftCode(authManager);
+    const xbox = await withTimeout(authManager.login(code));
+    const mc = await withTimeout(minecraftProfile(xbox));
+    authGen++;
     mcAuth = mc.mclc();
     saveState({ refresh: xbox.save(), name: mc.profile.name });
     return { name: mc.profile.name, uuid: mc.profile.id };
   } catch (e) { throw new Error(await explainAuthError(e)); }
 }
 
+// Les requêtes de msmc n'ont pas de délai : on en met un.
+const withTimeout = (promise, ms = 20000) => {
+  let timer;
+  return Promise.race([promise, new Promise((_, ko) => { timer = setTimeout(() => ko(Object.assign(new Error('Délai dépassé'), { code: 'ETIMEDOUT' })), ms); })])
+    .finally(() => clearTimeout(timer));
+};
+// Si Mojang répond mal, msmc renvoie le pseudo Xbox à la place du profil Minecraft.
+async function minecraftProfile(xbox) {
+  const mc = await xbox.getMinecraft();
+  if (!/^[0-9a-f]{32}$/i.test((mc.profile && mc.profile.id) || '')) throw new Error('Profil Minecraft indisponible pour le moment (ou pseudo jamais créé avec le launcher officiel).');
+  return mc;
+}
+let authGen = 0; // change à chaque connexion et déconnexion
+let loginError = null; // raison du dernier échec de reconnexion, affichée sur l'écran de connexion
 async function autoLogin() {
+  loginError = null;
   const { refresh } = loadState();
   if (!refresh) return null;
+  const gen = authGen;
   try {
     const authManager = makeAuth();
-    const xbox = await authManager.refresh(refresh);
-    const mc = await xbox.getMinecraft();
+    const xbox = await withTimeout(authManager.refresh(refresh));
+    const mc = await withTimeout(minecraftProfile(xbox));
+    if (gen !== authGen) return null;
     mcAuth = mc.mclc();
     saveState({ refresh: xbox.save(), name: mc.profile.name });
     return { name: mc.profile.name, uuid: mc.profile.id };
   } catch (e) {
+    if (gen !== authGen) return null;
     const offline = e && !e.response && (e.type === 'system' || /^(ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN)$/.test(e.code || ''));
-    await explainAuthError(e);
-    if (!offline) saveState({ refresh: null }); // pas de connexion internet ≠ session invalide : on garde la session
+    const reason = await explainAuthError(e);
+    // La session n'est effacée que si Microsoft la refuse vraiment : une panne passagère la conserve.
+    const refused = String((e && e.ts) || '').startsWith('error.auth.microsoft') && e.response && [400, 401].includes(e.response.status);
+    if (refused) saveState({ refresh: null });
+    loginError = refused ? 'Ta session a expiré, reconnecte-toi.'
+      : offline ? 'Pas de connexion internet. Ta session est conservée : relance le launcher une fois connecté.'
+      : reason + ' Ta session est conservée : relance le launcher dans quelques minutes.';
     return null;
   }
 }
@@ -570,6 +617,8 @@ async function play() {
   send('state', 'preparing');
   try {
     while (syncing) await sleep(300); // une mise à jour en arrière-plan est déjà en cours
+    syncing = true;
+    await importExeGame();
     // On vérifie d'abord ce qui manque, pour afficher une seule barre globale (Java + pack + Forge + Minecraft).
     const plan = await planSync();
     const firstInstall = !fs.existsSync(path.join(gameDir(), 'assets', 'indexes'));
@@ -581,6 +630,7 @@ async function play() {
     });
     const java = await ensureJava();
     await applySync(plan);
+    if (!loadState().mcOk) await mcVerify.removeDamaged(gameDir(), manifest.minecraft, sha1);
     modsInfo().catch(() => {}); // prépare les logos en arrière-plan pendant que le jeu démarre
     try { await ensureServerEntry(); } catch (e) { log('Liste de serveurs non mise à jour : ' + e.message); }
     const forge = await ensureForgeInstaller();
@@ -617,12 +667,18 @@ async function play() {
     // Rien du texte écrit par le jeu n'est envoyé à l'interface (des milliers de lignes la figeaient).
     launcher.on('data', () => {});
     let watchdog = null;
+    let ended = false; // le « close » tardif d'une partie précédente ne doit pas terminer la suivante
     const onEnd = (code) => {
       clearInterval(watchdog);
-      if (!gameRunning) return;
+      if (ended || !gameRunning) return;
+      ended = true;
       gameRunning = false; send('state', 'idle'); send('closed', code);
       inGame = false; updateDiscord(); stopPlayTime();
-      try { const crash = detectCrash(code, startedAt); if (crash) send('crash', crash); } catch (e) { console.log('crash check', e); }
+      let crash = null;
+      try { crash = detectCrash(code, startedAt); if (crash) send('crash', crash); } catch (e) { console.log('crash check', e); }
+      saveState({ mcOk: !crash });
+      // fenêtre fermée pendant la partie : on quitte maintenant, sauf s'il y a un problème à montrer
+      if (closedWhilePlaying) { closedWhilePlaying = false; if (crash) win.show(); else app.quit(); }
     };
     launcher.on('close', onEnd);
     const proc = await launcher.launch(opts);
@@ -639,7 +695,10 @@ async function play() {
     syncing = false;
     send('state', 'idle');
     send('progress', { label: '', pct: 0, eta: null });
-    throw e;
+    log('Erreur de lancement : ' + e.message);
+    saveState({ mcOk: false }); // les fichiers de Minecraft seront revérifiés au prochain essai
+    if (closedWhilePlaying) { closedWhilePlaying = false; win.show(); }
+    throw new Error(friendlyError(e));
   }
 }
 
@@ -824,7 +883,8 @@ function mcRequest(method, urlPath, { json, multipart } = {}) {
 async function mcCall(method, p, opts) {
   if (!mcAuth) throw new Error('Non connecté');
   let r = await mcRequest(method, p, opts);
-  if (r.status === 401 && (await autoLogin())) r = await mcRequest(method, p, opts);
+  const gen = authGen;
+  if (r.status === 401 && (await autoLogin()) && gen === authGen) r = await mcRequest(method, p, opts);
   return r;
 }
 const mcError = (r) => r.status === 429 ? 'Trop de demandes : réessaie dans une minute.'
@@ -929,6 +989,13 @@ function createWindow() {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false }
   });
   win.setMenuBarVisibility(false);
+  // Java est lancé par le launcher : quitter pendant une partie couperait le jeu. On masque la fenêtre.
+  win.on('close', (e) => {
+    if (!gameRunning) return;
+    e.preventDefault();
+    if (!inGame) return win.minimize(); // préparation en cours : la progression reste accessible
+    closedWhilePlaying = true; win.hide();
+  });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   setTimeout(reveal, 20000); // filet de sécurité (connexion très lente)
 }
@@ -936,12 +1003,15 @@ function createWindow() {
 const wrap = (fn) => async (...a) => { try { return { ok: true, data: await fn(...a) }; } catch (e) { return { ok: false, error: e.message }; } };
 
 ipcMain.handle('init', wrap(async () => {
+  const known = loadHashCache();
+  const gone = Object.keys(known).filter((k) => !fs.existsSync(path.join(gameDir(), k)));
+  if (gone.length) { for (const k of gone) delete known[k]; saveHashCache(known); }
   const st = loadState();
   await checkManifest();
   startPolling();
   setTimeout(() => modsInfo().catch(() => {}), 4000); // met en cache les logos des mods déjà installés
   const user = await autoLogin();
-  return { name: config.name, version: app.getVersion(), launcherUpdate: updateInfo, user, manifest: publicManifest(), installed: st.installedVersion || null,
+  return { name: config.name, version: app.getVersion(), launcherUpdate: updateInfo, user, loginError, manifest: publicManifest(), installed: st.installedVersion || null,
            ram: { totalMB: totalRamMB(), maxMB: maxAllowedRamMB(), recommendedMB: recommendedRamMB(), auto: st.ramAuto !== false, mb: effectiveRamMB(st) },
            playtime: playTime(user && mcAuth && mcAuth.uuid),
            autoJoin: st.autoJoin !== false, discord: st.discord !== false,
@@ -991,7 +1061,7 @@ ipcMain.handle('login', wrap(async () => {
   send('playtime', playTime(mcAuth && mcAuth.uuid)); // temps de jeu du compte qui vient de se connecter
   return user;
 }));
-ipcMain.handle('logout', wrap(async () => { mcAuth = null; saveState({ refresh: null, name: null }); }));
+ipcMain.handle('logout', wrap(async () => { authGen++; mcAuth = null; saveState({ refresh: null, name: null }); }));
 ipcMain.handle('play', wrap(play));
 ipcMain.handle('settings', wrap(async (_e, s) => { saveState(s); if (s && 'discord' in s) updateDiscord(); }));
 // « Réparer » : revérifie CHAQUE fichier du pack (sans se fier au cache) et retélécharge ce qui manque ou est abîmé.
@@ -1000,13 +1070,24 @@ ipcMain.handle('repair', wrap(async () => {
   if (syncing) throw new Error('Une mise à jour est déjà en cours, réessaie dans un instant.');
   if (!manifest) await checkManifest();
   if (!manifest) throw new Error('Impossible de joindre le manifeste (pas de connexion ?).');
+  syncing = true;
   log('Réparation : vérification complète des fichiers…');
-  fs.rmSync(hashCacheFile(), { force: true });
-  const plan = await planSync();
-  tracker.init({ pack: plan.bytes });
-  await applySync(plan);
+  let plan;
+  try {
+    await importExeGame();
+    const damaged = await mcVerify.removeDamaged(gameDir(), manifest.minecraft, sha1);
+    if (damaged) log(damaged + ' fichier(s) de Minecraft abîmé(s), ils seront retéléchargés au prochain lancement.');
+    plan = await planSync({ restore: true });
+    tracker.init({ pack: plan.bytes });
+    await applySync(plan);
+    plan.damaged = damaged;
+  } catch (e) {
+    syncing = false;
+    send('progress', { label: '', pct: null, eta: null });
+    throw new Error(friendlyError(e));
+  }
   log(plan.todo.length ? `Réparation terminée : ${plan.todo.length} fichier(s) restauré(s).` : 'Réparation terminée : tous les fichiers étaient intacts.');
-  return { fixed: plan.todo.length };
+  return { fixed: plan.todo.length + plan.damaged };
 }));
 ipcMain.handle('open-folder', wrap(async () => { fs.mkdirSync(gameDir(), { recursive: true }); shell.openPath(gameDir()); }));
 
@@ -1050,7 +1131,7 @@ function setupAutoUpdate() {
 // Une seule fenêtre du launcher à la fois.
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  app.on('second-instance', () => { const w = splash || win; if (w) { if (w.isMinimized()) w.restore(); w.focus(); } });
+  app.on('second-instance', () => { closedWhilePlaying = false; const w = splash || win; if (w) { if (w.isMinimized()) w.restore(); w.show(); w.focus(); } });
   app.whenReady().then(() => { importExeSettings(); createSplash(); createWindow(); setupAutoUpdate(); });
 }
 app.on('window-all-closed', () => app.quit());

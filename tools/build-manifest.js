@@ -38,6 +38,23 @@ const walk = (d) => fs.existsSync(d) ? fs.readdirSync(d, { withFileTypes: true }
 const assetName = (n) => n.replace(/[^A-Za-z0-9._-]+/g, '.');
 const sha1 = (f) => crypto.createHash('sha1').update(fs.readFileSync(f)).digest('hex');
 
+// Données propres à l'auteur ou aux joueurs : jamais publiées.
+const EXCLUDE = [
+  /^config\/votifier\//i,                       // clé privée et jeton de vote du serveur
+  /^config\/resourceful-config-web\.json$/i,     // champ de mot de passe
+  /^config\/forgematica(\.json$|\/)/i,
+  /^config\/voicechat\/(username-cache\.json|player-volumes\.properties)$/i,
+  /^config\/jei\/world\//i,
+  /\.bak(\.\d+)?$/i
+];
+// Réglages personnels de l'auteur : publiés avec une valeur neutre.
+const NEUTRAL = {
+  'config/oculus.properties': { enableShaders: 'false' },
+  'config/voicechat/voicechat-client.properties': { microphone: '', speaker: '', microphone_activation_type: 'PTT', onboarding_finished: 'false' }
+};
+const neutralize = (rel, file) => Object.entries(NEUTRAL[rel] || {}).reduce(
+  (text, [key, value]) => text.replace(new RegExp('^' + key + '=.*$', 'm'), key + '=' + value), fs.readFileSync(file, 'utf8'));
+
 const stageDir = path.resolve(stage);
 const packDir = path.join(stageDir, 'pack');
 const assetsDir = path.join(stageDir, 'release-assets');
@@ -57,7 +74,8 @@ for (const top of INCLUDE) {
     if (f.endsWith('.disabled')) continue; // mods désactivés : inutiles pour les joueurs
     const rel = path.relative(dir, f).split(path.sep).join('/');
     const isJar = rel.startsWith('mods/') && rel.endsWith('.jar') && rel.split('/').length === 2;
-    let url;
+    if (EXCLUDE.some((re) => re.test(rel))) continue;
+    let url, published = f;
     if (isJar) {
       const name = assetName(path.basename(f));
       if (seen.has(name)) { console.error('Doublon de nom : ' + name); process.exit(1); }
@@ -67,10 +85,11 @@ for (const top of INCLUDE) {
     } else {
       const dest = path.join(packDir, rel);
       fs.mkdirSync(path.dirname(dest), { recursive: true });
-      fs.copyFileSync(f, dest);
+      if (NEUTRAL[rel]) fs.writeFileSync(dest, neutralize(rel, f)); else fs.copyFileSync(f, dest);
+      published = dest;
       url = pagesUrl.replace(/\/$/, '') + '/' + rel.split('/').map(encodeURIComponent).join('/');
     }
-    files.push({ path: rel, sha1: sha1(f), size: fs.statSync(f).size, url });
+    files.push({ path: rel, sha1: sha1(published), size: fs.statSync(published).size, url });
   }
 }
 files.sort((a, b) => a.path.localeCompare(b.path));

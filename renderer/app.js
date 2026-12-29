@@ -44,8 +44,9 @@ function drawHead(skinDataUrl) {
   img.src = skinDataUrl;
 }
 async function refreshAvatar() {
+  const gen = sk.gen;
   const r = await window.api.skinProfile();
-  if (r.ok && r.data.skin && r.data.skin.image) drawHead(r.data.skin.image);
+  if (gen === sk.gen && r.ok && r.data.skin && r.data.skin.image) drawHead(r.data.skin.image);
 }
 
 function setUser(u) {
@@ -78,7 +79,7 @@ $('avatar').onclick = (e) => {
   $('accountmenu').classList.toggle('hidden');
 };
 document.addEventListener('click', (e) => { if (!$('accountmenu').contains(e.target)) $('accountmenu').classList.add('hidden'); });
-$('logout').onclick = async () => { await window.api.logout(); $('accountmenu').classList.add('hidden'); sk.loaded = false; showPage('home'); setUser(null); };
+$('logout').onclick = async () => { await window.api.logout(); $('accountmenu').classList.add('hidden'); resetSkins(); showPage('home'); setUser(null); };
 
 /* ---------- accueil ---------- */
 // Quand une nouvelle version du launcher est prête, le gros bouton devient « METTRE À JOUR LE LAUNCHER » (à la place de JOUER).
@@ -103,7 +104,10 @@ $('play').onclick = async () => {
   }
   $('banner').classList.add('hidden');
   const r = await window.api.play();
-  if (!r.ok) log('Erreur : ' + r.error);
+  if (!r.ok) {
+    log('Erreur : ' + r.error);
+    const banner = $('banner'); banner.textContent = 'Lancement impossible. ' + r.error; banner.classList.remove('hidden');
+  }
 };
 
 function renderManifest(m) {
@@ -128,7 +132,7 @@ window.api.onState((s) => {
   state = s; renderButton();
   if (s === 'preparing') showProgress(); else hideProgress(s === 'running' ? 1500 : 0);
 });
-window.api.onSynced((v) => { installed = v; packBadge(); renderAbout(); hideProgress(1500); });
+window.api.onSynced((v) => { installed = v; modInfoLoaded = false; packBadge(); renderAbout(); hideProgress(1500); });
 window.api.onOffline(() => badge('Hors ligne', 'off'));
 window.api.onUpdatePending((v) => {
   const b = $('banner'); b.textContent = 'Nouvelle version ' + v + ' disponible : relance le jeu pour l\'appliquer.';
@@ -201,7 +205,9 @@ const closeNews = () => $('modal-news').classList.add('hidden');
 $('nm-close').onclick = closeNews;
 $('nm-link').onclick = () => newsOpen && newsOpen.lien && window.api.openUrl(newsOpen.lien);
 $('modal-news').onclick = (e) => { if (e.target === $('modal-news')) closeNews(); };
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeNews(); });
+document.addEventListener('keydown', (e) => { if (e.key !== 'Escape') return;
+  closeNews(); closeSkinModal(); $('modal-crash').classList.add('hidden');
+});
 $('news-more').onclick = () => { newsAll = !newsAll; renderNews(); };
 let newsSeen = '';
 async function refreshNews() {
@@ -338,7 +344,8 @@ $('crash-open').onclick = () => window.api.openCrash();
 $('crash-copy').onclick = async () => {
   const r = await window.api.copyCrash();
   $('crash-copy').textContent = r.ok ? 'Copié ✓' : 'Copie impossible';
-  setTimeout(() => { $('crash-copy').textContent = 'Copier le rapport'; }, 1800);
+  const label = $('crash-open').textContent.endsWith('journal') ? 'Copier le journal' : 'Copier le rapport';
+  setTimeout(() => { $('crash-copy').textContent = label; }, 1800);
 };
 
 /* ---------- Skins ---------- */
@@ -395,8 +402,10 @@ async function onSkinsOpen() {
   if (sk.loaded) return;
   skinMsg('');
   $('page-skins').classList.add('loading');
+  const gen = sk.gen;
   try {
     const [p, f] = await Promise.all([window.api.skinProfile(), window.api.skinFavs()]);
+    if (gen !== sk.gen) return;
     if (!p.ok) { skinMsg(p.error, 'bad'); return; }
     sk.profile = p.data; sk.favs = f.ok ? f.data : []; sk.loaded = true;
     await renderSkinProfile(); renderCapes(); renderFavs();
@@ -409,11 +418,22 @@ async function renderSkinProfile() {
 }
 
 // Rien n'est envoyé à Mojang tant que le joueur n'a pas cliqué sur « Enregistrer » : on garde des changements "en attente".
-const activeCapeId = () => { const c = sk.profile.capes.find((x) => x.active); return c ? c.id : null; };
+const activeCapeId = () => { const c = ((sk.profile && sk.profile.capes) || []).find((x) => x.active); return c ? c.id : null; };
 const selectedCapeId = () => (sk.pendingCape !== undefined ? sk.pendingCape : activeCapeId());
 const hasPending = () => !!sk.pendingSkin || sk.pendingCape !== undefined;
 function updateSaveBar() { $('savebar').classList.toggle('hidden', !hasPending()); }
+// Déconnexion : rien du compte précédent ne doit pouvoir être enregistré sur le suivant.
+function resetSkins() {
+  sk.gen = (sk.gen || 0) + 1; // les réponses encore attendues pour l'ancien compte seront ignorées
+  closeSkinModal();
+  for (const id of ['capelist', 'favlist']) $(id).replaceChildren();
+  skinMsg('');
+  $('sv-save').disabled = false; $('sv-cancel').disabled = false;
+  sk.loaded = false; sk.profile = sk.currentImg = sk.pending = sk.pendingSkin = null; sk.pendingCape = undefined; sk.favs = [];
+  updateSaveBar();
+}
 async function previewPending() {
+  if (!sk.profile) return skinMsg('Profil Minecraft indisponible pour le moment, réessaie dans quelques minutes.', 'bad');
   const s = sk.pendingSkin || sk.profile.skin;
   const cape = sk.profile.capes.find((c) => c.id === selectedCapeId());
   if (s && s.image) await showInViewer(s.image, s.variant, cape ? cape.image : null);
@@ -509,12 +529,15 @@ $('sv-save').onclick = async () => {
   const save = $('sv-save'), cancel = $('sv-cancel');
   save.disabled = cancel.disabled = true; save.textContent = 'Enregistrement…';
   let err = null;
+  const gen = sk.gen;
   if (sk.pendingSkin) {
     const r = await window.api.skinUpload(sk.pendingSkin);
+    if (gen !== sk.gen) { save.textContent = 'Enregistrer'; return; }
     if (r.ok) { sk.profile = r.data; sk.pendingSkin = null; } else err = r.error;
   }
   if (!err && sk.pendingCape !== undefined) {
     const r = await window.api.skinCape(sk.pendingCape);
+    if (gen !== sk.gen) { save.textContent = 'Enregistrer'; return; }
     if (r.ok) { sk.profile = r.data; sk.pendingCape = undefined; } else err = r.error;
   }
   save.disabled = cancel.disabled = false; save.textContent = 'Enregistrer';
@@ -628,6 +651,7 @@ $('ab-check').onclick = async () => {
   renderPlayTime(d.playtime);
   if (!d.manifest) badge('Manifeste injoignable', 'off');
   setUser(d.user);
+  if (!d.user && d.loginError) { $('loginerr').textContent = d.loginError; $('loginerr').classList.remove('hidden'); }
   refreshServer();
   refreshNews();
   window.api.ready();

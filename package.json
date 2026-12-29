@@ -1,7 +1,7 @@
 {
   "name": "moroland-launcher",
   "productName": "Moroland",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "description": "Launcher Minecraft 1.20.1 Forge du serveur Moroland",
   "main": "main.js",
   "scripts": {
@@ -35,6 +35,9 @@
       "preload.js",
       "discord.js",
       "news.js",
+      "pack-sync.js",
+      "net.js",
+      "mc-verify.js",
       "launcher.config.json",
       "renderer/**/*",
       "build/icon.png"
